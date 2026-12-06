@@ -1,0 +1,21 @@
+name: Disparo externo da atualização
+
+# 06/12/2026: o agendador do GitHub pulou as rodadas da madrugada. Uma tarefa agendada do Claude empurra esta branch
+# ("disparo") nos horários das rodadas; cada push aqui dispara o atualizar.yml na main. Só horários no log.
+on:
+  push:
+    branches: [disparo]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  disparar:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run atualizar.yml --repo "${{ github.repository }}" --ref main
+          echo "atualização disparada em $(date -u +%FT%TZ)"
