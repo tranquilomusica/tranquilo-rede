@@ -51,7 +51,7 @@ p{margin:0 0 10px;max-width:68ch;color:var(--ink3)}
 .passo small{color:var(--ink4);display:block}
 .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
 label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink4)}
-input[type=text],input[type=email],select{background:var(--bg);border:1px solid var(--line2);color:var(--ink);font:16px var(--sans);padding:9px 11px;border-radius:10px}
+input[type=text],input[type=email],input[type=password],select{background:var(--bg);border:1px solid var(--line2);color:var(--ink);font:16px var(--sans);padding:9px 11px;border-radius:10px}
 .marca{font-size:12px;color:var(--ink4)}
 .marca b{color:var(--city);font-weight:500}
 .btn{background:var(--city);color:#000201;border:0;font:600 14px var(--sans);padding:10px 16px;border-radius:999px;cursor:pointer;width:max-content}
@@ -116,7 +116,10 @@ const ART = [
 ];
 const MESES = ["Jan/27", "Fev/27", "Mar/27", "Abr/27", "Mai/27", "Jun/27"];
 const TODOS = ["Luna Teste", "Trio Exemplo", "Marcos Demo", "Banda Modelo", "Clara Fictícia", "Duo Ensaio"];
-const S = { visao: "emp", art: -1, aba: "passos", emps: [{ nome: "Rafa Lima (teste)", email: "rafa@exemplo.com", arts: ["Luna Teste", "Trio Exemplo", "Marcos Demo"], status: "Já entrou" }], marcados: [] };
+const S = { visao: "login", quem: 0, art: -1, aba: "passos", emps: [{ nome: "Rafa Lima (teste)", email: "empresario.teste@exemplo.com", senha: "tranquilo2027", arts: ["Luna Teste", "Trio Exemplo", "Marcos Demo"], status: "Já entrou" }], marcados: [] };
+// Artistas sem dados de exemplo entram zerados: é o que o empresário veria logo depois do convite.
+const BASE = Object.fromEntries(TODOS.map((n) => [n, ART.find((a) => a.n === n) || { n, c: "Cidade a preencher", d: "sem data", casa: "", ficha: 0, passos: [], contrato: ["Ainda sem contrato", "t-pk"], meses: [] }]));
+const meus = () => S.emps[S.quem].arts.map((n) => BASE[n]);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = document.getElementById("app");
 
@@ -124,7 +127,7 @@ function lado(itens, on, nome, papel) {
   return `<nav class="lado"><div class="logo">Rede Tranquilo</div>${itens.map(([k, t]) => `<a data-menu="${k}" class="${k === on ? "on" : ""}">${t}</a>`).join("")}<div class="quem"><div class="av">${nome[0]}</div><div>${esc(nome)}<small>${papel}</small></div></div></nav>`;
 }
 function resumo() {
-  return `<div><h2>Seus artistas</h2><p>Tudo o que está pendente em cada um. Clique para abrir.</p></div><div class="cards">${ART.map((a, i) => {
+  return `<div><h2>Seus artistas</h2><p>Tudo o que está pendente em cada um. Clique para abrir.</p></div><div class="cards">${meus().map((a, i) => {
     const abertos = a.passos.filter((p) => !p[2]).length;
     return `<div class="card" data-art="${i}" style="cursor:pointer"><h3>${esc(a.n)}</h3><div class="data">${esc(a.d)}</div><small style="color:var(--ink4)">${a.casa ? esc(a.casa) + " · " : ""}${esc(a.c)}</small><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag ${a.ficha === 100 ? "t-ok" : "t-sun"}">Ficha ${a.ficha}%</span>${abertos ? `<span class="tag t-sun">${abertos} passo${abertos > 1 ? "s" : ""} aberto${abertos > 1 ? "s" : ""}</span>` : ""}<span class="tag ${a.contrato[1]}">${esc(a.contrato[0])}</span></div></div>`;
   }).join("")}</div>`;
@@ -132,28 +135,37 @@ function resumo() {
 function artista(a) {
   const abas = [["passos", "Próximos passos"], ["ficha", "Ficha"], ["disp", "Disponibilidade"], ["contrato", "Contrato"]];
   let corpo = "";
-  if (S.aba === "passos") corpo = a.passos.length ? a.passos.map((p, j) => `<label class="passo"><input type="checkbox" data-passo="${j}" ${p[2] ? "checked" : ""}><span><b style="color:var(--ink)">${esc(p[0])}</b><small>${esc(p[1])}${p[2] ? " · marcado por Rafa (empresário)" : ""}</small></span></label>`).join("") : `<p>Nenhuma data marcada ainda. Os passos aparecem quando a Isa criar a data.</p>`;
-  if (S.aba === "ficha") corpo = `<div class="campos"><label>Nome artístico<input type="text" value="${esc(a.n)}"></label><label>Cidade base<input type="text" value="${esc(a.c)}"></label><label>Contato do técnico de som<input type="text" placeholder="Nome e WhatsApp"></label><label>Formação no palco<select><option>Solo</option><option selected>Com banda (3 pessoas)</option></select></label></div><span class="marca">Última edição por <b>Rafa Lima (empresário)</b> em 05/12 · o artista e a Isa veem quem preencheu</span><button class="btn" data-salvar>Salvar ficha</button>`;
+  if (S.aba === "passos") corpo = a.passos.length ? a.passos.map((p, j) => `<label class="passo"><input type="checkbox" data-passo="${j}" ${p[2] ? "checked" : ""}><span><b style="color:var(--ink)">${esc(p[0])}</b><small>${esc(p[1])}${p[2] ? " · marcado por " + esc(S.emps[S.quem].nome.split(" ")[0]) + " (empresário)" : ""}</small></span></label>`).join("") : `<p>Nenhuma data marcada ainda. Os passos aparecem quando a Isa criar a data.</p>`;
+  if (S.aba === "ficha") corpo = `<div class="campos"><label>Nome artístico<input type="text" value="${esc(a.n)}"></label><label>Cidade base<input type="text" value="${esc(a.c)}"></label><label>Contato do técnico de som<input type="text" placeholder="Nome e WhatsApp"></label><label>Formação no palco<select><option>Solo</option><option selected>Com banda (3 pessoas)</option></select></label></div><span class="marca">Última edição por <b>${esc(S.emps[S.quem].nome)} (empresário)</b> · o artista e a Isa veem quem preencheu</span><button class="btn" data-salvar>Salvar ficha</button>`;
   if (S.aba === "disp") corpo = `<p>Marque os meses em que ${esc(a.n)} pode tocar.</p><div class="meses">${MESES.map((m, k) => `<button class="mes" data-mes="${k}" aria-pressed="${a.meses.includes(k)}">${m}<small>${a.meses.includes(k) ? "disponível" : "não marcado"}</small></button>`).join("")}</div>`;
   if (S.aba === "contrato") corpo = `<div class="card"><h3>${a.casa ? "Contrato · " + esc(a.casa) + ", " + esc(a.d) : "Sem contrato ainda"}</h3><span class="tag ${a.contrato[1]}">${esc(a.contrato[0])}</span><p>Bilheteria: 60% artista · 25% casa · 15% Tranquilo</p><button class="btn" disabled>Assinar</button><span class="marca">Quem assina é o artista, pelo e-mail dele. Você acompanha o status aqui.</span>${a.contrato[1] === "t-sun" ? `<button class="btn sec" data-reenviar>Reenviar o link de assinatura para o artista</button>` : ""}</div>`;
   return `<div><h2>${esc(a.n)}</h2><p>${esc(a.c)}${a.casa ? " · próxima data " + esc(a.d) + " na " + esc(a.casa) : ""}</p></div><div class="abas">${abas.map(([k, t]) => `<button data-aba="${k}" aria-pressed="${S.aba === k}">${t}</button>`).join("")}</div><div>${corpo}</div>`;
 }
 function telaEmp() {
-  const chips = `<div class="seletor"><span>Artista</span><button class="chip" data-art="-1" aria-pressed="${S.art === -1}">Todos</button>${ART.map((a, i) => `<button class="chip" data-art="${i}" aria-pressed="${S.art === i}">${esc(a.n)}</button>`).join("")}</div>`;
-  return lado([["inicio", "Seus artistas"], ["duvidas", "Dúvidas"], ["conta", "Conta"]], "inicio", "Rafa Lima", "Empresário · 3 artistas") + `<main class="main">${chips}${S.art === -1 ? resumo() : artista(ART[S.art])}</main>`;
+  const em = S.emps[S.quem], lista = meus();
+  const chips = `<div class="seletor"><span>Artista</span><button class="chip" data-art="-1" aria-pressed="${S.art === -1}">Todos</button>${lista.map((a, i) => `<button class="chip" data-art="${i}" aria-pressed="${S.art === i}">${esc(a.n)}</button>`).join("")}</div>`;
+  return lado([["inicio", "Seus artistas"], ["duvidas", "Dúvidas"], ["sair", "Sair"]], "inicio", em.nome, `Empresário · ${lista.length} artista${lista.length === 1 ? "" : "s"}`) + `<main class="main">${chips}${S.art === -1 ? resumo() : artista(lista[S.art])}</main>`;
+}
+// Entrada (simulada): primeiro acesso pelo link do convite cria a senha; depois é e-mail e senha.
+function telaLogin() {
+  const em = S.emps[S.quem], novo = em.status !== "Já entrou";
+  return `<main class="main" style="max-width:440px;margin:0 auto"><div><h2>${novo ? "Criar sua senha" : "Entrar"}</h2><p>${novo ? `Você foi convidado pela equipe Tranquilo para acompanhar ${em.arts.length} artista${em.arts.length === 1 ? "" : "s"}. Crie uma senha para entrar.` : "rede.tranquilomusica.com.br · conta de empresário"}</p></div>
+  <form id="fLogin" class="card" style="gap:12px"><div class="campos" style="grid-template-columns:1fr"><label>E-mail<input type="email" id="lEmail" value="${novo ? esc(em.email) : ""}" ${novo ? "readonly" : ""} placeholder="seu@email.com"></label><label>Senha<input type="password" id="lSenha" placeholder="${novo ? "mínimo 8 caracteres" : "sua senha"}"></label></div>
+  <button class="btn" type="submit">${novo ? "Criar senha e entrar" : "Entrar"}</button><span id="lErr" class="ok" hidden style="color:var(--sun)"></span></form>
+  ${novo ? "" : `<div class="card"><h3>Login de teste</h3><p>E-mail: <b>empresario.teste@exemplo.com</b><br>Senha: <b>tranquilo2027</b></p><p style="font-size:13px">Também dá para entrar com o e-mail de um empresário que você convidou na visão da Isa, depois de criar a senha dele.</p></div>`}</main>`;
 }
 function telaIsa() {
   const lista = TODOS.map((n) => `<label><input type="checkbox" data-conv="${esc(n)}" ${S.marcados.includes(n) ? "checked" : ""}>${esc(n)}</label>`).join("");
-  const linhas = S.emps.map((e, i) => `<tr><td data-l="Empresário"><b>${esc(e.nome)}</b><br><span style="color:var(--ink4)">${esc(e.email)}</span></td><td data-l="Artistas">${e.arts.map(esc).join(", ")}</td><td data-l="Situação"><span class="tag ${e.status === "Já entrou" ? "t-ok" : "t-sun"}">${e.status}</span></td><td data-l=""><button class="btn sec" data-mais="${i}" style="padding:6px 12px">+ artista</button></td></tr>`).join("");
+  const linhas = S.emps.map((e, i) => `<tr><td data-l="Empresário"><b>${esc(e.nome)}</b><br><span style="color:var(--ink4)">${esc(e.email)}</span></td><td data-l="Artistas">${e.arts.map(esc).join(", ")}</td><td data-l="Situação"><span class="tag ${e.status === "Já entrou" ? "t-ok" : "t-sun"}">${e.status}</span></td><td data-l=""><button class="btn sec" data-mais="${i}" style="padding:6px 12px">+ artista</button>${e.status !== "Já entrou" ? ` <button class="btn sec" data-abrir="${i}" style="padding:6px 12px">Abrir o convite (como ele)</button>` : ""}</td></tr>`).join("");
   return lado([["convites", "Convidar"], ["fichas", "Fichas dos artistas"], ["datas", "Criar datas"]], "convites", "Isa", "Agenda") + `<main class="main"><div><h2>Convidar</h2><p>O empresário recebe o link para criar a senha e já entra vendo os artistas marcados.</p></div>
-  <form id="fConv" class="card" style="gap:12px"><div class="campos"><label>Quem você está convidando?<select id="cTipo"><option>Artista</option><option>Casa</option><option selected>Empresário</option></select></label><label>Nome<input type="text" id="cNome" placeholder="Ex.: Joana Souza"></label><label>E-mail<input type="email" id="cEmail" placeholder="joana@produtora.com"></label></div>
+  <form id="fConv" class="card" style="gap:12px"><div class="campos"><label>Quem você está convidando?<select id="cTipo"><option>Artista</option><option>Casa</option><option selected>Empresário</option></select></label><label>Nome<input type="text" id="cNome" value="${esc(S.cNome || "")}" placeholder="Ex.: Joana Souza"></label><label>E-mail<input type="email" id="cEmail" value="${esc(S.cEmail || "")}" placeholder="joana@produtora.com"></label></div>
   <div><label style="margin-bottom:6px">Artistas que ele cuida (${S.marcados.length} marcado${S.marcados.length === 1 ? "" : "s"})</label><div class="lista-art">${lista}</div></div>
   <button class="btn" type="submit">Enviar convite</button><span id="cOk" class="ok" hidden></span></form>
   <div><h3>Empresários na rede</h3><div class="scroll"><table class="stack"><thead><tr><th>Empresário</th><th>Artistas</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div></div></main>`;
 }
-function render() { app.innerHTML = S.visao === "emp" ? telaEmp() : telaIsa(); document.getElementById("vEmp").setAttribute("aria-pressed", S.visao === "emp"); document.getElementById("vIsa").setAttribute("aria-pressed", S.visao === "isa"); }
+function render() { app.innerHTML = S.visao === "emp" ? telaEmp() : S.visao === "login" ? telaLogin() : telaIsa(); document.getElementById("vEmp").setAttribute("aria-pressed", S.visao !== "isa"); document.getElementById("vIsa").setAttribute("aria-pressed", S.visao === "isa"); }
 
-document.getElementById("vEmp").onclick = () => { S.visao = "emp"; render(); };
+document.getElementById("vEmp").onclick = () => { S.visao = "login"; S.quem = 0; S.art = -1; render(); };
 document.getElementById("vIsa").onclick = () => { S.visao = "isa"; render(); };
 app.addEventListener("click", (e) => {
   const t = e.target;
@@ -162,19 +174,31 @@ app.addEventListener("click", (e) => {
   const ms = t.closest("[data-mes]"); if (ms) { const a = ART[S.art], k = +ms.dataset.mes; a.meses = a.meses.includes(k) ? a.meses.filter((x) => x !== k) : [...a.meses, k]; return render(); }
   if (t.closest("[data-salvar]")) { t.textContent = "✓ Ficha salva"; return; }
   if (t.closest("[data-reenviar]")) { t.textContent = "✓ Link pronto para reenviar (no protótipo nada sai)"; return; }
-  const mn = t.closest("[data-menu]"); if (mn && S.visao === "emp") { S.art = -1; return render(); }
+  const mn = t.closest("[data-menu]"); if (mn && S.visao === "emp") { if (mn.dataset.menu === "sair") { S.visao = "login"; S.quem = 0; } S.art = -1; return render(); }
+  const abr = t.closest("[data-abrir]"); if (abr) { S.quem = +abr.dataset.abrir; S.visao = "login"; S.art = -1; scrollTo(0, app.offsetTop - 20); return render(); }
   const mais = t.closest("[data-mais]"); if (mais) { const em = S.emps[+mais.dataset.mais], livre = TODOS.find((n) => !em.arts.includes(n)); if (livre) em.arts.push(livre); return render(); }
 });
+app.addEventListener("input", (e) => { if (e.target.id === "cNome") S.cNome = e.target.value; if (e.target.id === "cEmail") S.cEmail = e.target.value; });
 app.addEventListener("change", (e) => {
   const p = e.target.closest("[data-passo]"); if (p) { ART[S.art].passos[+p.dataset.passo][2] = p.checked; return render(); }
   const c = e.target.closest("[data-conv]"); if (c) { const n = c.dataset.conv; S.marcados = c.checked ? [...S.marcados, n] : S.marcados.filter((x) => x !== n); return render(); }
 });
 app.addEventListener("submit", (e) => {
   e.preventDefault();
+  if (e.target.id === "fLogin") {
+    const err = (m) => { const o = document.getElementById("lErr"); o.hidden = false; o.textContent = m; };
+    const email = document.getElementById("lEmail").value.trim().toLowerCase(), senha = document.getElementById("lSenha").value;
+    const em = S.emps[S.quem];
+    if (em.status !== "Já entrou") { if (senha.length < 8) return err("A senha precisa de pelo menos 8 caracteres."); em.senha = senha; em.status = "Já entrou"; }
+    else { const i = S.emps.findIndex((x) => x.email.toLowerCase() === email && x.senha === senha); if (i < 0) return err("E-mail ou senha não conferem."); S.quem = i; }
+    S.visao = "emp"; S.art = -1; return render();
+  }
   const nome = document.getElementById("cNome").value.trim() || "Novo empresário", email = document.getElementById("cEmail").value.trim() || "sem e-mail";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Coloque o e-mail do empresário: é por ele que chega o convite."; return; }
+  if (S.emps.some((x) => x.email.toLowerCase() === email.toLowerCase())) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Esse e-mail já tem convite. Use \"+ artista\" na lista abaixo."; return; }
   if (!S.marcados.length) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Marque pelo menos um artista."; return; }
-  S.emps.push({ nome, email, arts: [...S.marcados], status: "Convite enviado" }); S.marcados = []; render();
-  const o = document.getElementById("cOk"); o.hidden = false; o.textContent = `✓ Convite criado para ${nome} (no protótipo nenhum e-mail sai)`;
+  S.emps.push({ nome, email, arts: [...S.marcados], status: "Convite enviado" }); S.marcados = []; S.cNome = S.cEmail = ""; render();
+  const o = document.getElementById("cOk"); o.hidden = false; o.textContent = `✓ Convite criado para ${nome}. No protótipo nenhum e-mail sai: use "Abrir o convite (como ele)" na lista abaixo.`;
 });
 render();
 }
