@@ -910,6 +910,14 @@ details.md-data-card>summary .dp-sum-tit{flex:1 1 220px}
   /* "Ver:" do celular: em vez de um segmentado que quebra em pedaços com cantos tortos, botões soltos e altos. */
   .subnav{gap:6px}
   .subnav button,.subnav button:first-of-type,.subnav button:last-of-type{border-radius:999px;margin-left:0;min-height:42px}
+  /* Rodada de design (07/12/2026): uma linha só, com rolagem para o lado, em vez de 3 linhas antes do conteúdo. */
+  .subnav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-left:-4px;margin-right:-4px;padding:2px 4px}
+  .subnav::-webkit-scrollbar{display:none}
+  .subnav::before,.subnav button{flex:none;white-space:nowrap}
+  /* Alvos de toque: a linha inteira da caixa de marcar com 44 px e a caixa com 22 px. */
+  .fcheck{min-height:44px;align-items:center}
+  .fcheck input,.fcidades input,.fcampo input[type=checkbox],.fcampo input[type=radio]{width:22px;height:22px;margin-top:0}
+  .fcidades label{min-height:44px}
   /* "Como fazer" e "Onde fazer": área de toque de 40 px sem mudar o visual do link. */
   .link-doc{padding-top:10px;padding-bottom:10px}
   .passos li:has(> .link-doc)>.link-doc{margin-top:0;margin-bottom:0}

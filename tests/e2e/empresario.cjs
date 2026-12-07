@@ -56,6 +56,7 @@ const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALHA ') + m); if (!c) proce
     ok(/Você está cuidando de Ana Teste/.test(await app()), vk + ': faixa "Você está cuidando de Ana Teste" no topo');
     await ir('inscricao'); await p.waitForTimeout(300);
     ok(await p.evaluate(() => /Release da Ana/.test(JSON.stringify(S.conta.insc || {}))), vk + ': vê a ficha da Ana');
+    ok(/Ficha de Ana Teste/.test(await app()) && /preenchendo como empresário de Ana Teste/.test(await app()) && /Rider técnico de Ana Teste/.test(await app()) && !/Seu rider técnico/.test(await app()), vk + ': a ficha fala da Ana, não com o empresário');
     ok(await p.evaluate(() => TQConta.abas().some(([k]) => k === 'emp_artistas')), vk + ': "Seus artistas" continua no menu para trocar');
     if (vk === 'm') await p.screenshot({ path: OUT + '/empresario-ana-m.png', fullPage: true });
     await ir('conta'); t = await app();

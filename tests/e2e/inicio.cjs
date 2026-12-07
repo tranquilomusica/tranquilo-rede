@@ -12,7 +12,7 @@ const ok = (c, m) => { console.log((c ? 'OK   ' : 'FALHA') + ' ' + m); if (!c) p
     const p = await c.newPage(); p.on('pageerror', (e) => erros.push(e.message));
     await p.goto(U); await p.waitForTimeout(1200); await p.click('#entrar'); await p.waitForTimeout(200);
     await p.click('[data-demo="' + demo + '"]'); await p.waitForSelector('.tour-caixa'); await p.click('[data-tour="pular"]');
-    ok(/Comece por aqui/.test(await p.textContent('#app')), nome + ': entra no Comece por aqui');
+    ok(/Para você/.test(await p.textContent('#app')), nome + ': entra no Para você');
     // em produção a equipe recebe o pacote de métricas pelo código interno; aqui simulamos com o código
     await p.evaluate(async (cod) => { S.pac = await abrirPacote(cod); render(); }, cod); await p.waitForTimeout(400);
     ok(/de 50 datas este mês/.test(await p.textContent('#app')), nome + ': mostra datas do mês e alertas');

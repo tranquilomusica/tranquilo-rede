@@ -123,7 +123,7 @@ const linhas = require('fs').readFileSync(process.env.ACESSOS || '/tmp/tq-acesso
       await q.click('#sair'); await q.waitForTimeout(300); await entrar('devol');
       await q.evaluate(() => { const a = TQConta.areaDe('passos'); S.sub[a] = 'passos'; S.aba = a; render(); }); await q.waitForTimeout(300);
       const pc = await q.textContent('#app');
-      ok(pc.indexOf('envie o arquivo assinado de novo') > -1 && pc.indexOf('envie o arquivo assinado de novo') < pc.indexOf('Datas confirmadas') && /Situação da casa\s*Contrato devolvido/.test(pc), 'Próximos passos da casa: contrato devolvido primeiro e a situação real da casa');
+      ok(pc.indexOf('envie o arquivo assinado de novo') > -1 && pc.indexOf('envie o arquivo assinado de novo') < pc.indexOf('Depois que o Tranquilo repassa a data') && /Situação da casa\s*Contrato devolvido/.test(pc), 'Próximos passos da casa: contrato devolvido primeiro e a situação real da casa');
       await c2.close();
     }
   } catch (e) { ok(false, 'quebrou: ' + e.message.split('\n')[0]); }
