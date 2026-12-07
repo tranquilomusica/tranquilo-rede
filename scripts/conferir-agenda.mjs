@@ -9,6 +9,7 @@
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { consultarTudo, valor, EVENTOS_DS, diaEmSP } from './dados.mjs';
 
 const token = process.env.NOTION_TOKEN;
@@ -52,9 +53,10 @@ if (SEGREDO && !process.argv[2]) {
   let cod = ''; for (let i = 0; i < 12; i++) cod += ALFABETO[b[i] % ALFABETO.length];
   const base = await subtle.importKey('raw', enc.encode(cod), 'PBKDF2', false, ['deriveKey', 'deriveBits']);
   const arquivo = [...new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('tranquilo-rede:arquivo'), iterations: 210000, hash: 'SHA-256' }, base, 128))].map((x) => x.toString(16).padStart(2, '0')).join('');
-  const { s: sal, i: iv, c } = JSON.parse(doAr(`b/${arquivo}.bin`));
+  const { v, s: sal, i: iv, c } = JSON.parse(doAr(`b/${arquivo}.bin`));
   const chave = await subtle.deriveKey({ name: 'PBKDF2', salt: Buffer.from(sal, 'base64'), iterations: 210000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-  const adm = JSON.parse(new TextDecoder().decode(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'base64') }, chave, Buffer.from(c, 'base64'))));
+  const claro = Buffer.from(await subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'base64') }, chave, Buffer.from(c, 'base64')));
+  const adm = JSON.parse((v === 2 ? gunzipSync(claro) : claro).toString('utf8'));   // v2: comprimido antes de cifrar
   const desde = new Date(new Date(adm.hoje).getTime() - 214 * 864e5).toISOString().slice(0, 10);
   const notion = new Map();
   for (const pg of paginas) {

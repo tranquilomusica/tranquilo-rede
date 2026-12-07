@@ -8,6 +8,7 @@
 // cuja chave sai do próprio código de acesso (PBKDF2). Sem o código, o pacote é ilegível.
 import { mkdir, readFile, rm, writeFile, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import {
   eventosDoRetrato, lineupDoRetrato, baseDoRetrato, eventosDaApi, baseDaApi, titulosDaApi, textoDaPaginaApi, normalizar, chave, conferirVazamento,
@@ -97,8 +98,10 @@ async function cifrar(cod, objeto) {
   const sal = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const chaveAes = await subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: 210000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
-  const dados = await subtle.encrypt({ name: 'AES-GCM', iv }, chaveAes, enc.encode(JSON.stringify(objeto)));
-  return { arquivo, conteudo: JSON.stringify({ v: 1, s: b64(sal), i: b64(iv), c: b64(dados) }) };
+  // v2 (07/12/2026, site lento no 4G): comprime antes de cifrar. Dado cifrado não se comprime no caminho, então o
+  // pacote da equipe ia com ~870 KB; comprimido antes, cai para cerca de um sétimo. O navegador descomprime depois de abrir.
+  const dados = await subtle.encrypt({ name: 'AES-GCM', iv }, chaveAes, gzipSync(enc.encode(JSON.stringify(objeto)), { level: 9 }));
+  return { arquivo, conteudo: JSON.stringify({ v: 2, s: b64(sal), i: b64(iv), c: b64(dados) }) };
 }
 
 // ---------- 3. recortes ----------
@@ -243,6 +246,18 @@ await writeFile(path.join(DIST, 'referencia.json'), JSON.stringify({ base: baseO
 for (const arq of ['index.html', 'config.js', 'diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js', 'seja-parceira.html', 'prototipo-empresario.html', 'cidades.json', 'bases.json', 'img', 'vendor']) await cp(path.join(RAIZ, 'src', arq), path.join(DIST, arq), { recursive: true });
 // Versão nos scripts (?v=...): o navegador baixa de novo a cada publicação, em vez de usar o arquivo guardado.
 for (const pag of ['index.html', 'seja-parceira.html']) await writeFile(path.join(DIST, pag), (await readFile(path.join(DIST, pag), 'utf8')).replaceAll('__V__', Date.now().toString(36)));
+// Código minificado (07/12/2026, site lento no 4G): o mesmo código, sem espaços nem comentários, com nomes internos
+// curtos. Os nomes globais ficam (os arquivos conversam por eles). Sem o esbuild instalado, publica o código como está.
+try {
+  const { transform } = await import('esbuild');
+  let antes = 0, depois = 0;
+  for (const arq of ['diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js']) {
+    const f = path.join(DIST, arq), src = await readFile(f, 'utf8');
+    const { code } = await transform(src, { minify: true, target: 'es2020', charset: 'utf8', legalComments: 'none' });
+    antes += src.length; depois += code.length; await writeFile(f, code);
+  }
+  console.log(`Código minificado: ${Math.round(antes / 1024)} KB → ${Math.round(depois / 1024)} KB`);
+} catch (e) { console.log(`Código sem minificar (${e.code === 'ERR_MODULE_NOT_FOUND' ? 'esbuild não instalado' : e.message})`); }
 await writeFile(path.join(DIST, '.nojekyll'), '');
 await writeFile(path.join(DIST, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
 

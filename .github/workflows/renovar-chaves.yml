@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Instalar o minificador
+        run: npm install --no-save --no-audit --no-fund esbuild@0.25.0 > /dev/null || echo "esbuild não instalado; segue sem minificar"
       - name: Gerar códigos (sem publicar)
         env:
           SITE_SECRET: ${{ secrets.SITE_SECRET }}

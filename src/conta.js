@@ -584,7 +584,10 @@ const TQConta = (() => {
     const ok = ({ data, error }) => { if (error) throw new Error(traduz(error.message)); return data; };
     // Empresário "agindo como" um artista dele (v42): o banco confere o vínculo (represento()) em cada leitura e gravação.
     let ATU = null;
-    const uidReal = async () => (await sb.auth.getUser()).data.user?.id;
+    // Quem está logado vem da sessão guardada no navegador (getSession), sem ir ao servidor. Antes era getUser(), que faz
+    // uma ida ao servidor de login a cada consulta: dobrava a espera de toda tela no 4G (07/12/2026). A segurança continua
+    // no banco: cada tabela confere o token (RLS); este id só filtra a consulta.
+    const uidReal = async () => (await sb.auth.getSession()).data.session?.user?.id;
     const uid = async () => ATU || (await uidReal());
     // O código de acesso não sai na leitura de perfis (só por meu_acesso, e o de todos só para a adm: schema v8).
     // Banco ainda sem a v8: lê como antes.
@@ -1000,28 +1003,34 @@ const TQConta = (() => {
       perfil = { ...ap, tipo: "artista", codigo_acesso: alvo.codigo_acesso || null, vinculo_pedido: null, senha_portal: perfil.senha_portal, senha_definida: perfil.senha_definida, tutorial_visto_em: perfil.tutorial_visto_em };
     }
     // Monta tudo antes de trocar a tela: se uma leitura falhar, a pessoa continua deslogada e vê a mensagem.
+    // Todas as leituras de uma vez (07/12/2026, site lento): antes eram até 10 idas ao banco uma depois da outra.
+    // O pacote de métricas (código interno ou da conta) começa a abrir junto, em paralelo.
     const conta = { perfil, insc: null, casa: null, chk: [], reg: [] };
-    if (perfil.tipo === "artista") conta.insc = await api.minhaInscricao();
-    if (perfil.tipo === "casa") { conta.casa = await api.minhaCasa(); conta.reg = await api.meusRegistros(); conta.sol = perfil.funcoes ? [] : await api.minhasSolicitacoes().catch(() => []); }
-    if (perfil.tipo === "artista" || perfil.tipo === "casa") {
-      conta.chk = perfil.tipo === "casa" ? await api.checklistCasa() : await api.meuChecklist();
-      // Trilha da nova casa: só o dono da casa acompanha (a equipe da casa não vê).
-      if (perfil.tipo === "casa" && !perfil.funcoes) conta.trilha = await api.minhaTrilha().catch(() => null);
-      // Documentos e materiais são da versão nova do banco: se falharem, o resto da conta funciona.
-      [conta.docs, conta.arqs, conta.contr, conta.datasP] = await Promise.all([api.documentos().catch(() => []), api.meusArquivos().catch(() => ({})), api.contratos().catch(() => []), api.datasPortal().catch(() => [])]);
-      // Propostas de atualização da equipe (v34): só o responsável (artista ou dono da casa) responde.
-      conta.prop = perfil.funcoes ? [] : await api.propostas().catch(() => []);
+    const ehA = perfil.tipo === "artista", ehC = perfil.tipo === "casa", dono = !perfil.funcoes;
+    const codP = ["equipe", "adm"].includes(perfil.tipo) ? api.chaveInterna(perfil.tipo) : Promise.resolve(perfil.codigo_acesso || perfil.vinculo_pedido);
+    const pacP = codP.then((c) => (c ? abrirPacote(c) : null)).catch(() => null);   // código antigo ou inválido: segue sem métricas
+    if (ehA || ehC) {
+      const vazio = (v) => () => v;
+      // Documentos, materiais e propostas são de versões novas do banco: se falharem, o resto da conta funciona.
+      [conta.insc, conta.casa, conta.reg, conta.sol, conta.chk, conta.trilha, conta.docs, conta.arqs, conta.contr, conta.datasP, conta.prop] = await Promise.all([
+        ehA ? api.minhaInscricao() : null, ehC ? api.minhaCasa() : null, ehC ? api.meusRegistros() : [],
+        ehC && dono ? api.minhasSolicitacoes().catch(vazio([])) : ehC ? [] : undefined,
+        ehC ? api.checklistCasa() : api.meuChecklist(),
+        // Trilha da nova casa: só o dono da casa acompanha (a equipe da casa não vê).
+        ehC && dono ? api.minhaTrilha().catch(vazio(null)) : undefined,
+        api.documentos().catch(vazio([])), api.meusArquivos().catch(vazio({})), api.contratos().catch(vazio([])), api.datasPortal().catch(vazio([])),
+        // Propostas de atualização da equipe (v34): só o responsável (artista ou dono da casa) responde.
+        dono ? api.propostas().catch(vazio([])) : []]);
       if (conta.prop.some((x) => x.status === "pendente")) conta.sem = await api.semanal().catch(() => []);
     }
     S.conta = conta;
     // Equipe e adm sempre abrem o pacote interno, mesmo que a conta tenha vindo de um vínculo antigo de artista/casa.
     // Código colado e ainda não confirmado pela adm também abre as métricas (é o mesmo que entrar pelo código).
-    const cod = ["equipe", "adm"].includes(perfil.tipo) ? await api.chaveInterna(perfil.tipo) : perfil.codigo_acesso || perfil.vinculo_pedido;
+    const cod = await codP.catch(() => null);
     S.pac = null; S.eq = null; S.autoav = undefined; S.cand = undefined; S.hub = null; S.campAbertas = null; S.campForm = null; S.tri = null; S.eqcEd = null; S.triEd = null; S.disp = undefined; S.fichaPedido = false; S.sub = {}; S.meusEmp = undefined; S.empLinks = undefined;   // nada da conta anterior fica na tela
     if (cod) {
       // O pacote precisa ser do mesmo tipo da conta (conta rebaixada não continua vendo o painel antigo).
-      try { const pac = await abrirPacote(cod); if (S.conta?.perfil.id === perfil.id && pac.perfil === perfil.tipo) S.pac = pac; }
-      catch { /* código antigo ou inválido: segue sem métricas */ }
+      const pac = await pacP; if (pac && S.conta?.perfil.id === perfil.id && pac.perfil === perfil.tipo) S.pac = pac;
     }
     S.aba = ordenarAbas(abas())[0][0];
     if (perfil.tipo === "casa" && !funcoesDe() && !["em_analise", "habilitada", "suspensa"].includes(conta.casa?.status)) S.aba = "ficha";

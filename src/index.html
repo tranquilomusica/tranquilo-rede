@@ -1009,17 +1009,28 @@ const normCod = (c) => c.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hex = (buf) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
-async function abrirPacote(cod) {
+// O pacote só muda quando o site é publicado de novo: aberto uma vez, fica na memória desta aba. Antes, cada salvar
+// recarregava a conta e abria o pacote de novo (baixar + 2 × 210 mil iterações), quase 1 s a mais no celular.
+const PACOTES_ABERTOS = new Map();
+function abrirPacote(cod) {
+  const n = normCod(cod || "");
+  if (!PACOTES_ABERTOS.has(n)) PACOTES_ABERTOS.set(n, abrirPacoteAgora(cod).catch((e) => { PACOTES_ABERTOS.delete(n); throw e; }));
+  return PACOTES_ABERTOS.get(n);
+}
+async function abrirPacoteAgora(cod) {
   const n = normCod(cod);
   if (n.length < 12) throw new Error("Código incompleto. Ele tem 12 letras e números.");
   const enc = new TextEncoder();
   const base = await crypto.subtle.importKey("raw", enc.encode(n), "PBKDF2", false, ["deriveKey", "deriveBits"]);
   const arq = hex(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: enc.encode("tranquilo-rede:arquivo"), iterations: 210000, hash: "SHA-256" }, base, 128));
-  const r = await fetch(`b/${arq}.bin`, { cache: "no-store" });
+  // "no-cache": o navegador confere com o servidor e só baixa de novo quando o pacote mudou (antes baixava sempre).
+  const r = await fetch(`b/${arq}.bin`, { cache: "no-cache" });
   if (!r.ok) throw new Error("Código não encontrado. Confira as letras ou peça um novo código à equipe.");
   const p = await r.json();
   const k = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(p.s), iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(p.i) }, k, b64(p.c));
+  let claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(p.i) }, k, b64(p.c));
+  // v2: o pacote vem comprimido (gzip) antes de cifrado, para abrir rápido no 4G.
+  if (p.v === 2) claro = await new Response(new Blob([claro]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   const pac = JSON.parse(new TextDecoder().decode(claro));
   for (const e of pac.eventos || []) e.l = urlSegura(e.l);
   return pac;
