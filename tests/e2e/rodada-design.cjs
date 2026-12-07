@@ -29,6 +29,12 @@ const ok = (c, m) => { console.log((c ? 'OK    ' : 'FALHA ') + m); if (!c) proce
     ok(/Sua trilha/.test(await app()) && !/partes\)/.test(await app()), vk + ': artista vê uma barra só (a trilha), sem a contagem da ficha');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), vk + ': sem rolagem para o lado');
 
+    // Pessoa da equipe que caiu numa conta de artista sem vínculo (caso da Zerrinha, 07/12/2026): a Conta explica o que fazer.
+    await como({ id: 'u-solta', email: 'solta@eq.test', nome: 'Pessoa Teste', tipo: 'artista' });
+    await ir('conta');
+    ok(!!(await p.$('#souEquipe')) && /Administração → Pessoas/.test(await app()), vk + ': conta de artista sem vínculo explica como virar Equipe');
+    await como({ id: 'u-ana', email: 'ana@art.test', nome: 'Ana Teste', tipo: 'artista', vinculo_nome: 'Ana Teste' }); await ir('conta');
+    ok(!(await p.$('#souEquipe')), vk + ': artista com vínculo não vê o aviso');
     // Casa: "Próximos passos" no menu, no seletor e no título.
     await como({ id: 'u-casa', email: 'casa@casa.test', nome: 'Casa Teste', tipo: 'casa', vinculo_nome: 'Casa Teste' });
     await ir('passos');
