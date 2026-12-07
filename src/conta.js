@@ -1146,7 +1146,7 @@ const TQConta = (() => {
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
     g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["demanda", "Demanda"]]],
-    g_adm: ["Administração", [["estrategia", "O que está dando certo"], ["pessoas", "Pessoas"], ["prontidao", "Prontidão"], ["relatos", "Relatos"], ["piloto", "Casas a convidar"], ["desempenho", "Desempenho da equipe"], ["historico", "Histórico de alterações"], ["acessos", "Acessos"]]],
+    g_adm: ["Administração", [["estrategia", "O que está dando certo"], ["rodada_design", "Rodada de design"], ["pessoas", "Pessoas"], ["prontidao", "Prontidão"], ["relatos", "Relatos"], ["piloto", "Casas a convidar"], ["desempenho", "Desempenho da equipe"], ["historico", "Histórico de alterações"], ["acessos", "Acessos"]]],
   };
   // Fichas dos artistas (handoff, 01/12/2026): toda a equipe lê; CPF/RG/banco só a Agenda e a administração.
   const GRUPOS_DA_AREA = { agenda: ["g_datas", "g_artistas", "g_contratos"], operacoes: ["g_casas", "g_contratos", "g_artistas"], marketing: ["g_campanhas", "g_artistas"] };
@@ -2542,6 +2542,51 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       ${sols.length ? `<details style="margin-top:14px"><summary>Pedidos de atualização (${sols.length})</summary><ul class="passos">${sols.map((x) => `<li><b>${dt(x.criado_em.slice(0, 10))}</b> · ${esc({ pendente: "com a Central", aprovada: "aprovado", recusada: "recusado", cancelada: "cancelado" }[x.status])} · ${esc(Object.keys(x.proposto).map(rotulo).join(", "))}${x.resposta ? `<br><span class="muted" style="font-size:13px">Resposta: ${esc(x.resposta)}</span>` : ""}</li>`).join("")}</ul></details>` : ""}
       <p class="muted" style="font-size:13px;margin-top:14px">Esta Ficha resume as condições da sua unidade. Em qualquer diferença, vale o contrato assinado.</p>`;
     },
+    // ---------- rodada de design (07/12/2026): auditoria por perfil, benchmark e acessibilidade ----------
+    rodada_design() {
+      if (S.conta.perfil.tipo !== "adm") return vazio("Esta parte é da administração");
+      const P = { c: ["b-crit", "🔴 Crítico"], i: ["b-warn", "🟠 Importante"], e: ["", "🟡 Pode esperar"] };
+      const ST = { feito: ["b-good", "corrigido em 07/12"], fazer: ["", "a fazer"], gente: ["b-warn", "teste com pessoas"] };
+      const ACH = [
+        ["c", "feito", "Rodapé e tutorial diziam \"atualizados toda noite\"", "O site agora lê o Notion várias vezes ao dia (tarefa agendada). Texto errado tira a confiança no número.", "Todos"],
+        ["c", "fazer", "A mesma tela tem três nomes", "Na casa: \"Próximos passos\" no topo, \"Passo a passo\" no seletor e \"Datas confirmadas\" no título. Na equipe: \"Comece por aqui\" (adm) e \"Para você\" (áreas) são a mesma ideia.", "Casa, equipe"],
+        ["c", "fazer", "Três barras de progresso para a mesma coisa", "O artista vê \"Sua trilha 0 de 3\", a linha 1-2-3-4 das etapas e \"Complete a sua ficha 0 de 5\" na mesma tela. Deixar uma só, com o próximo passo.", "Artista"],
+        ["i", "fazer", "Linha de etapas cortada no celular", "Na tela do artista a etapa 4 aparece como \"Pré-s…\" a 390 px. Quebrar em duas linhas ou mostrar só a etapa atual e a próxima.", "Artista"],
+        ["i", "fazer", "Seletor \"Ver:\" ocupa 3 linhas no celular", "A Início da equipe tem 5 opções que quebram em 3 linhas antes do conteúdo. Virar rolagem lateral de uma linha.", "Equipe"],
+        ["i", "fazer", "Alvos de toque pequenos", "Caixas de marcar com 17 px (restrições alimentares, acessibilidade da casa) e dias da semana com 20 px na Disponibilidade. Mínimo recomendado: 44 px (a etiqueta inteira clicável).", "Artista, casa"],
+        ["i", "fazer", "Site pesado para abrir no 4G", "16 arquivos de código em sequência, cerca de 420 KB comprimidos (o conta.js sozinho tem 783 KB). Minificar e carregar a parte da equipe só para a equipe.", "Todos"],
+        ["i", "fazer", "Ficha fala com o artista quando quem preenche é o empresário", "Com a conta de empresário, textos como \"o seu rider\" ficam estranhos. Trocar para o nome do artista quando o empresário está na conta dele.", "Empresário"],
+        ["e", "feito", "\"Toque para ver\" no computador", "Trocado por \"abra para ver\", que vale para celular e computador.", "Equipe"],
+        ["e", "fazer", "Selos com letra de 11 px e 9 tamanhos de letra numa tela", "Reduzir a escala (ex.: 12, 14, 16, 20, 28, 40) e subir os selos para 12 px.", "Todos"],
+        ["e", "fazer", "Saudação diferente por perfil", "\"Boa tarde, Marina\" e \"Oi, Isa! 🌿\". Escolher um padrão.", "Equipe"],
+        ["e", "fazer", "Botão de ajuda fixo pode cobrir o último botão da tela no celular", "Deixar um respiro no fim de cada tela do tamanho do botão.", "Todos"],
+      ];
+      const BOM = ["Nenhum erro de código em 11 perfis × celular e computador (22 percursos).", "Nenhuma tela com rolagem para o lado.", "Contraste dos textos dentro do recomendado (WCAG AA) em todas as telas medidas.", "Todo botão tem nome legível por leitor de tela.", "Telas vazias explicam o que falta e trazem o botão para resolver."];
+      const BENCH = [
+        ["c", "\"Para você\" como funil de etapas clicáveis (proposta → data → contrato → materiais → divulgação → fechamento), com contagem e filtro \"atrasado\"", "Gigwell (painel por etapas)"],
+        ["c", "Empresário com seletor de artista no topo e acesso só aos artistas dele", "Gigwell (acesso por artista), Spotify for Artists (papel por time). Feito nesta rodada."],
+        ["i", "Link rastreado por canal e por casa, com uma tela que junta cliques e vendas", "Shotgun (tracking links e promoter sales)"],
+        ["i", "Fechamento do show congela os números; ajuste depois fica registrado", "Prism.fm (settled e ajustes)"],
+        ["i", "Painel de venda da casa curto: vendidos, ritmo e comparação com shows parecidos", "Apps Sympla e Ingresse (vendas por tipo de ingresso); ritmo contra a meta é desenho nosso"],
+        ["e", "\"Copiar datas\" em texto pronto para mandar no WhatsApp", "Prism.fm (Copy Holds)"],
+        ["e", "Convite em vez de pedido de acesso para a equipe da casa", "Spotify for Artists"],
+      ];
+      const NAO = ["Módulo financeiro completo do Prism (impostos, tipos de acordo): pesado para uma equipe pequena.", "App nativo: o site no celular resolve.", "Programa de embaixadores com recompensa: exige operação e regras de pagamento.", "Ranking de pessoas: medimos telas e etapas, não pessoas."];
+      const ord = { c: 0, i: 1, e: 2 }, lin = ACH.slice().sort((a, b) => ord[a[0]] - ord[b[0]] || (a[1] === "feito") - (b[1] === "feito"));
+      const feitos = ACH.filter((x) => x[1] === "feito").length;
+      return `<div class="tag">Administração</div><h1>Rodada de design</h1>
+      <p class="sub">07/12/2026. O portal percorrido como cada pessoa que usa (artista, casa, funcionário da casa, empresário, Agenda, Operações, Marketing e administração), no celular (390 px) e no computador, mais a comparação com ferramentas do mercado. ${ACH.length} achados, ${feitos} já corrigidos. As correções sobem em homolog e em produção.</p>
+      <h2>Achados por prioridade</h2>
+      <div class="list">${lin.map(([pr, st, t, d, quem]) => `<div class="card" style="margin:0"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="badge ${P[pr][0]}">${P[pr][1]}</span><span class="badge ${ST[st][0]}">${ST[st][1]}</span><span class="muted" style="font-size:13px">${esc(quem)}</span></div><b style="display:block;margin-top:6px">${esc(t)}</b><p class="muted" style="margin:4px 0 0">${esc(d)}</p></div>`).join("")}</div>
+      <h2>O que já está bom</h2><ul>${BOM.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <h2>Benchmark: o que vale trazer</h2>
+      <p class="sub">Painéis de produtor (Ingresse, Sympla, Shotgun), agenda de shows (Prism.fm, Gigwell) e área do artista (Bandsintown, Spotify for Artists). Só o que tem fonte pública.</p>
+      <div class="list">${BENCH.map(([pr, t, f]) => `<div class="card" style="margin:0"><span class="badge ${P[pr][0]}">${P[pr][1]}</span><b style="display:block;margin-top:6px">${esc(t)}</b><p class="muted" style="margin:4px 0 0">Inspiração: ${esc(f)}</p></div>`).join("")}</div>
+      <h2>O que não copiar</h2><ul>${NAO.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+      <h2>Próxima etapa: teste com pessoas</h2>
+      <p>Cada pessoa faz 3 tarefas de 30 minutos, medindo se conseguiu, quanto tempo levou e onde travou. Mede a tela, não a pessoa.</p>
+      <ul><li><b>Isa:</b> ligar um artista a um empresário; criar a data de um artista confirmado.</li><li><b>Gui:</b> achar a casa com passo atrasado e cobrar.</li><li><b>Bruno ou Zerrinha:</b> achar o link da casa de um show que preocupa.</li><li><b>1 casa:</b> achar o link certo da próxima noite.</li><li><b>1 artista e 1 empresário:</b> subir o rider e conferir o contrato.</li></ul>`;
+    },
     // ---------- empresário (v42) ----------
     emp_artistas() {
       const E = S.emp; if (!E) return vazio("Esta área é do empresário");
@@ -2974,7 +3019,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       <div class="barra-acoes" style="margin-bottom:10px"><button class="btn sm" data-acomp-atualizar title="Busca de novo o que cada um marcou">Atualizar agora</button><button class="btn sm${ver === "sos" ? " pri" : ""}" data-acomp-ver="${ver === "sos" ? "" : "sos"}">${ver === "sos" ? "Ver todas as datas" : `Só as datas com SOS (${datas.filter((x) => x.sos.length).length})`}</button></div>
       <div class="md-kpis">${papeis.map(kpiPapel).join("")}</div>
       ${escalados.length ? `<div class="alert crit"><b>Escalado para a adm (${escalados.length})</b><ul class="passos md-lista">${escalados.map(htmlSos).join("")}</ul></div>` : ""}
-      ${dobra("md-sos-todos", "SOS abertos", `${sosTodos.length} ${sosTodos.length === 1 ? "alerta" : "alertas"} com a ação de socorro pronta · toque para ver`, sosTodos.length ? `<ul class="passos md-lista">${sosTodos.map(htmlSos).join("")}</ul>` : `<p class="muted">Nenhum SOS aberto.</p>`)}
+      ${dobra("md-sos-todos", "SOS abertos", `${sosTodos.length} ${sosTodos.length === 1 ? "alerta" : "alertas"} com a ação de socorro pronta · abra para ver`, sosTodos.length ? `<ul class="passos md-lista">${sosTodos.map(htmlSos).join("")}</ul>` : `<p class="muted">Nenhum SOS aberto.</p>`)}
       ${dobra("md-padrao", "O modelo de cada papel (padrão)", "a sequência de ações por data, com prazo, quem faz, o que conta como feito e o método", padraoDosPapeis())}
       <h2>Datas (3 dias atrás até 35 dias à frente)</h2>
       ${lista.length ? `<div class="list">${lista.map((x) => dataNoAcomp(x, ["operacoes", "agenda", "marketing", "casa", "artista"].includes(ver) ? ver : "")).join("")}</div>` : vazio(ver === "sos" ? "Nenhuma data com SOS" : "Nenhuma data nos próximos 35 dias", "As datas do Notion e as criadas no portal entram aqui sozinhas.", "", "acompanhamento")}`;
@@ -3091,7 +3136,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         ${atalho("operacao", "#f9b436", alertas, alertas == null ? "" : alertas === 1 ? "ponto" : "pontos", "O que precisa de atenção", "Datas sem link de ingressos, noites sem público lançado e status desatualizados no Notion.", "Ver os alertas")}
         ${atalho("convites", "#fcdbe5", conv, conv === 1 ? "convite esperando" : "convites esperando", "Chamar alguém para a rede", "Convide uma artista ou casa que já trabalha com o Tranquilo. Ela recebe o link e o tutorial.", "Fazer um convite")}
       </div>
-      ${zerados.length ? `<div style="margin-top:34px">${dobra("inicio-em-dia", blocos.length ? "Em dia" : "✓ Fila de hoje vazia", `${zerados.length} ${zerados.length === 1 ? "fila sem nada esperando" : "filas sem nada esperando"} · toque para ver quais`,
+      ${zerados.length ? `<div style="margin-top:34px">${dobra("inicio-em-dia", blocos.length ? "Em dia" : "✓ Fila de hoje vazia", `${zerados.length} ${zerados.length === 1 ? "fila sem nada esperando" : "filas sem nada esperando"} · abra para ver quais`,
         `<div class="fila">${zerados.map(([t, aba]) => `<button data-ir="${aba}"><span class="q zero">0</span><span>${t}</span></button>`).join("")}</div>`)}</div>` : ""}
 `;
     },
@@ -4219,7 +4264,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         <p class="muted" id="excDica" style="font-size:13px;margin:4px 0">${esc(dicaExc(alvo, pre.dia))}</p>
         <div class="barra-acoes"><button class="btn pri" data-exc-ok="${alvo}">Salvar exceção</button><button class="btn" data-exc-fechar="">Cancelar</button></div></div>` : ""}
       <div class="err" role="status" aria-live="polite" id="excErr"></div>
-      ${exc.length ? `<div class="list" style="margin-top:10px">${exc.slice(0, MAX).map(item).join("")}</div>${exc.length > MAX ? `<details style="margin-top:8px"><summary class="muted" style="font-size:13px;cursor:pointer">E mais ${exc.length - MAX} ${exc.length - MAX === 1 ? "exceção" : "exceções"} (toque para ver)</summary><div class="list" style="margin-top:8px">${exc.slice(MAX).map(item).join("")}</div></details>` : ""}`
+      ${exc.length ? `<div class="list" style="margin-top:10px">${exc.slice(0, MAX).map(item).join("")}</div>${exc.length > MAX ? `<details style="margin-top:8px"><summary class="muted" style="font-size:13px;cursor:pointer">E mais ${exc.length - MAX} ${exc.length - MAX === 1 ? "exceção" : "exceções"} (abra para ver)</summary><div class="list" style="margin-top:8px">${exc.slice(MAX).map(item).join("")}</div></details>` : ""}`
         : `<p class="muted" style="font-size:13px;margin:10px 0 0">Nenhuma exceção marcada. O calendário segue o padrão semanal.</p>`}</section>`;
   }
   function blocoSemana(dias, alvo) {
@@ -4878,7 +4923,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       ${agora.length ? `<ul class="passos md-lista">${agora.map(({ p, x, prox }) => `<li class="md-data"><span class="muted" style="font-size:13px">${NOME_SEM[wdDe(x.e.d)].slice(0, 3)} ${dm(x.e.d)} · ${esc(x.e.h || x.e.c || "casa a definir")}${papeis.length > 1 ? " · " + esc(NOME_PAPEL[p]) : ""}</span></li>${linhaModelo(prox, { evId: x.e.id, produto: x.e.m, marcar: temArea(p) })}`).join("")}</ul>` : `<p class="muted" style="font-size:13px">Tudo em dia nas próximas datas.</p>`}
       <div class="barra-acoes" style="margin-top:8px"><button class="btn sm" data-ir="acompanhamento">Ver o acompanhamento de todos os papéis →</button></div>`;
     return dobra("md-painel", `Seu modelo de trabalho ${quem === "da equipe" ? "(todos os papéis)" : "· " + esc(quem)}`,
-      `${r.total ? `${r.pct}% feito ${datas.length === 1 ? "na próxima data" : `nas próximas ${datas.length} datas`}` : "sem datas nos próximos 35 dias"} · ${r.atrasados} ${r.atrasados === 1 ? "atrasado" : "atrasados"} · ${sos.length} SOS${abertos.length ? ` · ${abertos.length} aberto${abertos.length > 1 ? "s" : ""} em datas passadas` : ""}${incompletos.length ? ` · ${incompletos.length} sem conferir` : ""} · toque para ver`, corpo, { classe: "md-painel" + (sos.length || abertos.length || incompletos.length ? " md-tem-sos" : "") });
+      `${r.total ? `${r.pct}% feito ${datas.length === 1 ? "na próxima data" : `nas próximas ${datas.length} datas`}` : "sem datas nos próximos 35 dias"} · ${r.atrasados} ${r.atrasados === 1 ? "atrasado" : "atrasados"} · ${sos.length} SOS${abertos.length ? ` · ${abertos.length} aberto${abertos.length > 1 ? "s" : ""} em datas passadas` : ""}${incompletos.length ? ` · ${incompletos.length} sem conferir` : ""} · abra para ver`, corpo, { classe: "md-painel" + (sos.length || abertos.length || incompletos.length ? " md-tem-sos" : "") });
   }
   /** O PADRÃO de cada papel: a sequência de ações por data, com prazo, quem faz, o que conta como feito e o método. */
   function padraoDosPapeis() {

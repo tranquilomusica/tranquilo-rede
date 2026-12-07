@@ -1075,7 +1075,7 @@ function consentimento() {
 }
 function rodape() {
   const L = (c, t) => `<a href="${OFICIAL}/${c}" target="_blank" rel="noopener">${t}</a>`;
-  $("#foot").dataset.curto = "Rede Tranquilo · agenda e números do Tranquilo, atualizados toda noite.";
+  $("#foot").dataset.curto = "Rede Tranquilo · agenda e números do Tranquilo, atualizados várias vezes ao dia.";
   $("#foot").innerHTML = `<div class="rod">
   <h4>Cidades</h4><div class="lc">${CIDADES_OFC.map((c) => L(c.slug, esc(c.nome))).join("")}</div>
   <div class="cols"><div><h4>Tranquilo pra você</h4><nav>${L("descubra", "Tocar no Tranquilo")}${L("compartilhe-seu-lancamento", "Enviar meu single")}${L("recomende-uma-casa-de-shows", "Recomendar uma casa")}${L("oportunidades", "Trabalhar no Tranquilo")}${L("indicar-artista", "Indicar artista")}${L("artistas", "Artistas")}${L("contato", "Fale com a gente")}</nav></div>
@@ -1084,7 +1084,7 @@ function rodape() {
   <div class="legal"><div>${L("politica-de-privacidade", "Política de Privacidade")} · ${L("termos-de-uso", "Termos de Uso")} · ${L("politica-mensagens-whatsapp", "Política de mensagens")}</div>
   <div>© ${new Date().getFullYear()} Tranquilo. Eventos Ltda — <b>CNPJ 50.142.229/0001-39</b></div><div>Rua Castelo Évora, 90 — Castelo — Belo Horizonte/MG</div>
   <div>WhatsApp: <a href="https://wa.me/5531973434771" target="_blank" rel="noopener" style="text-decoration:none">(31) 97343-4771</a> · Email: <a href="mailto:contato@tranquilomusica.com.br" style="text-decoration:none">contato@tranquilomusica.com.br</a></div>
-  <p class="nota-dados">Agenda e números do Tranquilo, atualizados toda noite. Ingressos e comunicação oficial sempre pelo site e pelos canais do Tranquilo.</p></div></div>`;
+  <p class="nota-dados">Agenda e números do Tranquilo, atualizados várias vezes ao dia. Ingressos e comunicação oficial sempre pelo site e pelos canais do Tranquilo.</p></div></div>`;
 }
 
 // ---------- estado ----------

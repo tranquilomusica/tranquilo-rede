@@ -116,7 +116,7 @@ const TQTour = (() => {
     equipe: {
       rotulo: "Equipe",
       passos: [
-        { titulo: "Bem-vindo à operação da rede", texto: "Esta área junta o que a Central precisa acompanhar sem microgerenciar: datas, alertas, fichas dos artistas, casas, campanhas e materiais.", itens: ["Os dados de eventos vêm do Notion e são atualizados toda noite."] },
+        { titulo: "Bem-vindo à operação da rede", texto: "Esta área junta o que a Central precisa acompanhar sem microgerenciar: datas, alertas, fichas dos artistas, casas, campanhas e materiais.", itens: ["Os dados de eventos vêm do Notion e são atualizados várias vezes ao dia."] },
         ...EQUIPE,
         { titulo: "Histórico de artistas e casas", cobre: ["artistas", "casas", "base_artistas", "base_casas"], ...N7, texto: "O histórico do Notion de cada artista e de cada casa: noites, público e cancelamentos. Em Base de artistas e Base de casas, as bases do Notion. Toque numa linha para ver a ficha.", itens: [] },
         CONTA(" Cole aqui o código interno da equipe para liberar Operação, Datas, Base de conhecimento e Método."),
@@ -125,13 +125,13 @@ const TQTour = (() => {
     adm: {
       rotulo: "Administração",
       passos: [
-        { titulo: "Bem-vinda à administração", texto: "Você tem tudo o que a equipe tem, mais as métricas de decisão, quem acessa o quê e os códigos de acesso. O menu é separado por assunto: Início, Datas, Artistas, Casas, Contratos, Marketing, Pessoas e acessos e Referência.", itens: ["Os dados de eventos vêm do Notion e são atualizados toda noite."] },
+        { titulo: "Bem-vinda à administração", texto: "Você tem tudo o que a equipe tem, mais as métricas de decisão, quem acessa o quê e os códigos de acesso. O menu é separado por assunto: Início, Datas, Artistas, Casas, Contratos, Marketing, Pessoas e acessos e Referência.", itens: ["Os dados de eventos vêm do Notion e são atualizados várias vezes ao dia."] },
         { titulo: "O que está dando certo", requer: "estrategia", cobre: ["estrategia"], texto: "O painel compara cidades, artistas, modelos e casas pelo público por noite, pela tendência e pelos cancelamentos, e sinaliza o que escalar, manter ou corrigir.", itens: ["É a base para decidir em que cidade abrir mais datas."], ir: ["estrategia", "Abrir o painel"] },
         ...EQUIPE,
         { titulo: "Artistas e casas da rede", cobre: ["artistas", "casas", "base_artistas", "base_casas"], texto: "Listas completas de artistas e casas com o histórico de cada um: noites, público e cancelamentos, e as bases do Notion (Base de artistas e Base de casas). Clique em qualquer linha para a ficha.", itens: [] },
         { titulo: "Pessoas", cobre: ["pessoas"], texto: "Aqui você muda o perfil de cada conta (artista, casa, equipe, administração) e liga a conta ao histórico da artista ou da casa no Notion.", itens: ["Só a administração promove alguém a equipe.", "Também dá para reenviar o link de senha e o tutorial."], ir: ["pessoas", "Abrir pessoas"] },
         { titulo: "Códigos de acesso", cobre: ["acessos"], texto: "Cada artista e cada casa tem um código que abre só o painel dela, sem senha. Aqui você copia o código ou o link direto para mandar.", itens: ["O código interno da equipe e o da administração também estão aqui: não compartilhe fora."] },
-        CONTA(" O site lê o Notion toda noite; se os dados ficarem com mais de 36 horas, aparece uma faixa vermelha no topo."),
+        CONTA(" O site lê o Notion várias vezes ao dia; se os dados ficarem com mais de 36 horas, aparece uma faixa vermelha no topo."),
       ],
     },
     // Quem entra pelo código de acesso (sem conta por e-mail): painel só de leitura.
@@ -160,7 +160,7 @@ const TQTour = (() => {
     codigo_interno: {
       rotulo: "Equipe",
       passos: [
-        { titulo: "Painel interno da rede", texto: "Este código abre os números de toda a rede, lidos do Notion toda noite. Não compartilhe fora da equipe.", itens: [] },
+        { titulo: "Painel interno da rede", texto: "Este código abre os números de toda a rede, lidos do Notion várias vezes ao dia. Não compartilhe fora da equipe.", itens: [] },
         { titulo: "Operação", cobre: ["operacao"], texto: "O que precisa de atenção agora: datas passadas com vendas abertas, datas próximas sem link de ingressos e noites sem público lançado.", itens: ["Clique numa data para ver a ficha."], ir: ["operacao", "Abrir operação"] },
         { titulo: "O que está dando certo", soSe: "estrategia", cobre: ["estrategia"], texto: "Cidades, formatos, casas e artistas comparados com noites do mesmo formato. O sinal só aparece com 3 noites ou mais de público lançado.", itens: [], ir: ["estrategia", "Abrir o painel"] },
         { titulo: "Datas, artistas e casas", cobre: ["datas", "artistas", "casas"], texto: "Listas completas com filtros. Clique em qualquer linha para ver a ficha.", itens: [], ir: ["datas", "Abrir datas"] },
@@ -172,7 +172,7 @@ const TQTour = (() => {
     publico: {
       rotulo: "Visitante",
       passos: [
-        { titulo: "Esta é a Rede Tranquilo", texto: "Música ao vivo circulando por várias cidades, com artistas em ascensão e casas parceiras.", itens: ["A agenda é atualizada toda noite."] },
+        { titulo: "Esta é a Rede Tranquilo", texto: "Música ao vivo circulando por várias cidades, com artistas em ascensão e casas parceiras.", itens: ["A agenda é atualizada várias vezes ao dia."] },
         { titulo: "Agenda e ingressos", texto: "Role a página para ver as próximas datas por mês. O botão Ingressos leva direto para a ticketeira, sem precisar de conta.", itens: [] },
         { titulo: "Avise-me na minha cidade", texto: "Não tem show perto de você? Deixe seu e-mail ou WhatsApp e a cidade: quando abrir data, você fica sabendo antes.", itens: ["Sem senha e sem cadastro."], alvo: "#avise" },
         { titulo: "É artista ou tem uma casa?", texto: "Artista que já fechou com o Tranquilo entra pelo convite (ou cria a conta) para preencher a ficha; a casa cadastra a unidade. Cada perfil vê só o que é dele.", itens: [], alvo: "#acesso" },
