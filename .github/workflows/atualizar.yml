@@ -39,10 +39,6 @@ jobs:
         run: |
           echo "tem_segredo=$([ -n "$SITE_SECRET" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
           echo "tem_notion=$([ -n "$NOTION_TOKEN" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
-      # Minificador do código (07/12/2026, site lento no 4G). Se a instalação falhar, o site sai sem minificar, mas sai.
-      - name: Instalar o minificador
-        if: steps.seg.outputs.tem_segredo == '1'
-        run: npm install --no-save --no-audit --no-fund esbuild@0.25.0 > /dev/null || echo "esbuild não instalado; segue sem minificar"
       - name: Gerar e publicar
         if: steps.seg.outputs.tem_segredo == '1' && (github.event_name != 'schedule' || steps.seg.outputs.tem_notion == '1')
         env:
