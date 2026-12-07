@@ -1084,7 +1084,7 @@ const TQConta = (() => {
   const GRUPOS_EQ = {
     g_hoje: ["Início", [["inicio", "Comece por aqui"], ["hoje", "Para você"], ["acompanhamento", "Acompanhamento"], ["feito", "Seu histórico"], ["evolucao", "Sua evolução"], ["geral", "A rede"], ["painel", "Painel da operação"], ["funil", "Funil de eventos"], ["operacao", "Operação"]]],
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
-    g_artistas: ["Artistas", [["fichas_artistas", "Fichas dos artistas"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
+    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["fichas_artistas", "Fichas dos artistas"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
     g_campanhas: ["Campanhas", [["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["demanda", "Demanda"]]],
@@ -1102,7 +1102,7 @@ const TQConta = (() => {
   function subsDoGrupo(g) {
     const pac = S.pac ? PERFIS[S.pac.perfil].abas.map(([k]) => k) : [];
     // "Comece por aqui" é da administração e da equipe sem área; "Para você", de quem tem área (Gui, Isa, Bruno). "Seu histórico", de todos.
-    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
+    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
       && (g !== "g_campanhas" || k !== "candidatas" || ((S.conta?.perfil.areas || []).includes("marketing") && !(S.conta?.perfil.areas || []).includes("operacoes") && S.conta?.perfil.tipo !== "adm")) && (k !== "inicio" || !comAreas()) && (k !== "hoje" || comAreas()) && (!["desempenho", "piloto"].includes(k) || S.conta?.perfil.tipo === "adm") && (k !== "evolucao" || (S.conta?.perfil.tipo === "equipe" && (carregarAutoav(), autoavLiberada(S.conta.perfil.id)))));
   }
   function telaGrupo(g) {

@@ -127,6 +127,48 @@
       <div class="list" style="margin-top:10px">${ord.map((e) => `<div class="row" data-ev="${esc(e.id)}" tabindex="0"><span>${ddmm(e.d)} · ${esc(e.c || "")} · ${esc(e.h || "sem casa")}${e.x > 0 ? ` (${e.x} lugares)` : ""}${e.a?.length ? ` · ${esc(e.a.join(", "))}` : ""}</span><span><span class="badge ${COR[e.etapa]}">${esc(NOME[e.etapa])}</span>${e.foraPrazo ? ' <span class="badge b-crit">fora do prazo</span>' : ""}</span></div>`).join("")}</div></details>`;
   }
 
+
+  // O que destrava cada mês (07/12/2026): as datas que estão a um passo de virar garantidas, agrupadas por quem precisa
+  // responder. "Artista confirmou, casa pendente" vai por casa (uma conversa libera várias datas); "casa fechada, artista
+  // pendente" vai por artista. Mede etapas, não pessoas.
+  function destrava(r) {
+    const so = (k) => r.emJogo.filter((e) => e.etapa === k && !e.foraPrazo);
+    const porCasa = agrupa(so("so_artista"), (e) => e.h || "Casa não definida");
+    const porArtista = agrupa(so("so_casa"), (e) => (e.a && e.a[0]) || "Artista não definido");
+    const descubra = r.linhas.filter((e) => e.m === "Descubra" && !["cancelado", "nao_segue", "remarcado"].includes(e.etapa));
+    if (!porCasa.length && !porArtista.length && descubra.length) return "";
+    const bloco = (titulo, grupos, dica) => grupos.length ? `<p style="margin:10px 0 4px"><b>${titulo}</b> <span class="muted">· ${dica}</span></p><div class="list">${grupos.map(([k, es]) => `<div class="row"><span><b>${esc(k)}</b> · ${es.length} ${es.length === 1 ? "data" : "datas"}</span><span class="muted" style="font-size:13px">${es.map((e) => `<a href="#" data-ev="${esc(e.id)}">${ddmm(e.d)}${e.c ? " " + esc(e.c) : ""}${e.a?.length && titulo.startsWith("Falta a casa") ? " · " + esc(e.a[0]) : ""}</a>`).join(", ")}</span></div>`).join("")}</div>` : "";
+    return `<div class="card"><b>${esc(maiuscula(r.nome))}</b>${r.diasPrazo != null ? ` <span class="badge ${r.diasPrazo < 0 ? "b-crit" : r.diasPrazo <= 14 ? "b-warn" : ""}">prazo da oferta ${ddmm(r.prazo)}${r.diasPrazo < 0 ? " (passou)" : ` · ${r.diasPrazo} dias`}</span>` : ""}
+      ${descubra.length ? "" : `<div class="alert warn" style="margin-top:8px"><b>Sem #DESCUBRA no Notion</b>Nenhuma data de Descubra cadastrada para ${esc(r.nome)}.</div>`}
+      ${bloco("Falta a casa liberar", porCasa, "o artista já disse sim; uma conversa com a casa destrava estas datas")}
+      ${bloco("Falta o artista confirmar", porArtista, "a casa já liberou ou fechou")}
+      ${!porCasa.length && !porArtista.length ? '<p class="muted" style="margin-top:8px">Nenhuma data a um passo de fechar.</p>' : ""}</div>`;
+  }
+  const agrupa = (xs, f) => { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])); };
+
+  // Prospecção de artistas (07/12/2026): lista do ranking de potencial (data/prospeccao.json). Quem já aparece numa proposta
+  // do funil (qualquer mês daqui para frente) sai da lista principal e fica numa linha à parte, para não abordar duas vezes.
+  const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  function telaProspeccao(P) {
+    const L = P.prospeccao;
+    if (!L?.artistas?.length) return `<div class="tag">Metas</div><h1>Prospecção de artistas</h1><p class="muted">Lista ainda não disponível.</p>`;
+    const hoje = P.hoje, noFunil = new Map();
+    for (const e of P.funil || []) if (e.d >= hoje && etapa(e, hoje) && !["cancelado", "nao_segue"].includes(etapa(e, hoje))) for (const a of e.a || []) for (const parte of norm(a).split(/ e | \+ /)) noFunil.set(parte.trim(), (noFunil.get(parte.trim()) || 0) + 1);
+    const casa = (n) => { const k = norm(n); if (noFunil.has(k)) return noFunil.get(k); for (const [f, q] of noFunil) if ((" " + f + " ").includes(" " + k + " ") || (k.length > 3 && f.length > 3 && (" " + k + " ").includes(" " + f + " "))) return q; return 0; };
+    const lista = L.artistas.map((a) => ({ ...a, q: casa(a.n) }));
+    const livres = lista.filter((a) => !a.q), ja = lista.filter((a) => a.q);
+    const linha = (a) => `<tr><td><b>${esc(a.n)}</b></td><td style="text-align:right">${a.p.toLocaleString("pt-BR")}</td><td>${esc(a.pr || "—")}</td><td>${a.cf ? `<span class="badge ${a.cf === "baixa" ? "b-warn" : ""}">${esc(a.cf)}</span>` : "—"}</td></tr>`;
+    const tabela = (xs) => `<div class="tbl"><table><thead><tr><th>Artista</th><th style="text-align:right">Previsão de ingressos</th><th>Melhor praça</th><th>Confiança</th></tr></thead><tbody>${xs.sort((a, b) => b.p - a.p).map(linha).join("")}</tbody></table></div>`;
+    const solo = livres.filter((a) => a.f === "solo"), dupla = livres.filter((a) => a.f === "dupla");
+    return `<div class="tag">Metas</div><h1>Prospecção de artistas</h1>
+    <p class="sub">Quem abordar para fechar o trimestre. Sai do ${esc(L.fonte)}. ${esc(L.nota)}</p>
+    <div class="stats">${[[solo.length, "levam " + L.meta_evento + "+ sozinhos", "Apresenta solo"], [dupla.length, "levam 80 a " + L.meta_evento, "Apresenta em dupla"], [ja.length, "já estão no funil", "fora da lista principal"]].map(([v, l, d]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div><div class="d">${d}</div></div>`).join("")}</div>
+    <h2>Levam ${L.meta_evento}+ sozinhos</h2><p class="sub">Os maiores podem ter cachê acima da divisão de bilheteria. Para quem passa de 1.000, a primeira conversa serve para saber se topa o formato.</p>${tabela(solo)}
+    <h2>Levam 80 a ${L.meta_evento} (Apresenta em dupla)</h2>${tabela(dupla)}
+    ${ja.length ? `<h2>Já estão no funil</h2><p class="sub">Aparecem numa proposta do Notion daqui para frente. Não precisa abordar de novo.</p><p>${ja.map((a) => `<span class="pill">${esc(a.n)} · ${a.q} ${a.q === 1 ? "proposta" : "propostas"}</span>`).join(" ")}</p>` : ""}
+    <p class="muted" style="font-size:13px;margin-top:14px">Confiança <b>baixa</b> quer dizer que faltam dados (plays não coletados, perfil a conferir), não que o artista é ruim: confira o perfil antes de ofertar. ${esc(L.referencias)} Quem foi abordado e recusou: marque no Notion como "Não segue" para sair da próxima lista. Lista de ${esc(L.gerado.split("-").reverse().join("/"))}.</p>`;
+  }
+
   function tela(P, { metas = {}, taxa = 0.5, meses = 4 } = {}) {
     const hoje = P.hoje, datas = P.funil || [];
     const temNegociacao = datas.some((e) => e.sa || e.lc || e.pc);
@@ -147,6 +189,8 @@
     </div>
     ${tri.length > 1 ? `<div class="stats">${[[soma("garantidos"), "garantidos nos meses com meta", `de ${soma("meta")}`], [soma("projecao"), "projeção somada", `com ${pct(taxa)} de conversão`], [soma("fora"), "datas que só saem com exceção ao prazo", `regra de ${PRAZO_APRESENTA} dias`], [soma("deficit"), "datas que faltam no funil", "para a meta com essa conversão"]].map(([v, l, d]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div><div class="d">${d}</div></div>`).join("")}</div>` : ""}
     <div class="grid g2">${rs.map(cartao).join("")}</div>
+    <h2>O que destrava cada mês</h2><p class="sub">Datas a um passo de virar garantidas, agrupadas por quem precisa responder. Clique na data para abrir a ficha.</p>
+    <div class="grid g2">${rs.map(destrava).join("")}</div>
     <h2>Datas em jogo</h2><p class="sub">Tudo o que ainda não está confirmado, por mês. Clique para abrir a ficha.</p>
     <div class="list">${rs.map(listaEmJogo).join("") || '<p class="muted">Nenhuma data em jogo.</p>'}</div>
     <h2>Histórico de realização</h2><p class="sub">Das datas que chegaram ao calendário, quantas aconteceram. Serve de teto para a conversão: a negociação converte menos que isso. Média dos últimos 3 meses: <b>${pct(media)}</b>.</p>
@@ -154,5 +198,5 @@
     <p class="muted" style="font-size:13px;margin-top:14px">Como contamos: <b>garantido</b> = realizado, passou sem baixa ou confirmado (status operacional no Notion, ou artista confirmou e a casa liberou ou fechou). <b>Em jogo</b> = artista ou casa pendente, ou em negociação. Datas do calendário do Apresenta a menos de ${PRAZO_APRESENTA} dias só saem com exceção ao prazo e não entram na projeção. <b>Projeção</b> = garantidos + datas em jogo dentro do prazo × conversão. <b>Prazo da oferta</b> = dia 20 do segundo mês anterior. Cancelados e remarcados não contam para a meta e ficam à parte. As metas digitadas aqui ficam só neste navegador.</p>`;
   }
 
-  g.TQFunil = { ETAPAS, etapa, resumo, historico, prazoOferta, lerMetas, mesMais, tela, PRAZO_APRESENTA };
+  g.TQFunil = { ETAPAS, etapa, resumo, historico, prazoOferta, lerMetas, mesMais, tela, telaProspeccao, destrava, PRAZO_APRESENTA };
 })(typeof window !== "undefined" ? window : globalThis);

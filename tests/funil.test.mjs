@@ -109,3 +109,22 @@ ok(capacidadeDaCasa({ Nome: { type: 'title' } }) === null, 'capacidade: sem dado
 const rc = F.resumo([{ id: 'a', d: '2027-01-10', s: 'Vendas abertas', x: 120 }, { id: 'b', d: '2027-01-11', s: 'Data confirmada' }, { id: 'c', d: '2027-01-12', s: 'Avaliando viabilidade', x: 500 }], '2027-01', hoje);
 ok(rc.lugares === 120 && rc.semLugar === 1, `lugares somam só as datas garantidas (veio ${rc.lugares}/${rc.semLugar})`);
 ok(F.tela({ hoje, funil: [{ id: 'a', d: '2027-01-10', s: 'Vendas abertas', x: 120, h: 'Casa' }] }).includes('120</b> lugares'), 'tela mostra os lugares garantidos');
+
+// ---------- o que destrava e prospecção (07/12/2026) ----------
+const fd = [
+  { id: 'd1', d: '2027-02-10', s: 'Avaliando viabilidade', sa: 'Confirmada pelo artista', lc: 'A confirmar', h: 'Casa X', c: 'SP', a: ['Bia'] },
+  { id: 'd2', d: '2027-02-11', s: 'Avaliando viabilidade', sa: 'Confirmada pelo artista', lc: 'A confirmar', h: 'Casa X', c: 'SP', a: ['Ana'] },
+  { id: 'd3', d: '2027-02-12', s: 'Avaliando viabilidade', sa: 'Em negociação', lc: 'Liberada', h: 'Casa Y', c: 'BH', a: ['Carol Biazin'] },
+];
+const rd = F.resumo(fd, '2027-02', hoje);
+const htmlD = F.destrava(rd);
+ok(htmlD.includes('Casa X</b> · 2 datas'), 'destrava agrupa por casa as datas que só esperam a casa');
+ok(htmlD.includes('Carol Biazin</b> · 1 data'), 'destrava agrupa por artista as datas que só esperam o artista');
+ok(htmlD.includes('Sem #DESCUBRA'), 'destrava avisa mês sem Descubra');
+ok(!F.destrava(F.resumo([...fd, { id: 'ds', d: '2027-02-20', s: 'Data confirmada', m: 'Descubra' }], '2027-02', hoje)).includes('Sem #DESCUBRA'), 'com Descubra cadastrado, sem aviso');
+const prosp = { gerado: '2026-12-03', fonte: 'Ranking', nota: '', referencias: '', meta_evento: 120, artistas: [{ n: 'Carol Biazin', p: 2604, pr: 'SP', cf: 'média', f: 'solo' }, { n: 'Rael', p: 2398, pr: 'SP', cf: 'baixa', f: 'solo' }, { n: 'Tofani', p: 101, f: 'dupla' }] };
+const htmlP = F.telaProspeccao({ hoje, funil: [...fd, { id: 't', d: '2027-01-15', s: 'Avaliando viabilidade', a: ['FBC + Tofani'] }], prospeccao: prosp });
+ok(htmlP.includes('<b>Rael</b>'), 'prospecção lista quem não está no funil');
+ok(!htmlP.includes('<b>Carol Biazin</b>') && htmlP.includes('Carol Biazin · 1 proposta'), 'quem já está numa proposta sai da lista principal');
+ok(htmlP.includes('Tofani · 1 proposta'), 'acha o artista dentro de uma dupla ("FBC + Tofani")');
+ok(F.telaProspeccao({ hoje, funil: [{ id: 'f', d: '2027-01-15', s: 'Avaliando viabilidade', a: ['Francisco El Hombre'] }], prospeccao: { ...prosp, artistas: [{ n: 'Fran', p: 800, pr: 'SP', cf: 'média', f: 'solo' }] } }).includes('<b>Fran</b>'), 'nome curto não casa com pedaço de outro nome (Fran ≠ Francisco)');

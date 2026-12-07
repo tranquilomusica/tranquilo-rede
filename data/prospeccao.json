@@ -1,0 +1,380 @@
+{
+ "gerado": "2026-12-03",
+ "fonte": "Ranking de potencial calibrado com vendas reais (03/12/2026)",
+ "meta_evento": 120,
+ "nota": "Número = previsão de ingressos na melhor praça. Fora da lista: quem já fez Apresenta e quem está marcado como NÃO FAZER ou provável pagode. Quem já está no funil sai sozinho na tela, comparando com as propostas do Notion.",
+ "referencias": "RJ, Curitiba, Floripa e POA não têm fórmula própria. Referência de vendas reais: Joyce Alane fez 229 no RJ e 203 em CWB; Jônatas fez 135 em CWB.",
+ "artistas": [
+  {
+   "n": "Carol Biazin",
+   "p": 2604,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Rael",
+   "p": 2398,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Jovem Dionísio",
+   "p": 1970,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Marcelo Jeneci",
+   "p": 1364,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Kamaitachi",
+   "p": 1301,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Ana Gabriela",
+   "p": 1070,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Johnny Hooker",
+   "p": 968,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Venere Vai Venus",
+   "p": 914,
+   "pr": "SP",
+   "cf": "porte grande",
+   "f": "solo"
+  },
+  {
+   "n": "Clarice Falcão",
+   "p": 845,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Mari Froes",
+   "p": 812,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Fran",
+   "p": 800,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Céu",
+   "p": 747,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Mariana Aydar",
+   "p": 578,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Outro Eu",
+   "p": 547,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Bryan Behr",
+   "p": 543,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Big Up",
+   "p": 540,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "David Coelho",
+   "p": 491,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Zeca Veloso",
+   "p": 485,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Lucas Mamede",
+   "p": 435,
+   "pr": "BH",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Pato Fu",
+   "p": 412,
+   "pr": "BH",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Mateus Aleluia",
+   "p": 393,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Alan Bernardes",
+   "p": 384,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Di Melo",
+   "p": 384,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Odair José",
+   "p": 378,
+   "pr": "BSB",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Fernanda Abreu",
+   "p": 377,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Rodrigo Alarcon",
+   "p": 373,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Foto em Grupo",
+   "p": 367,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Ana Frango Elétrico",
+   "p": 366,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Almar",
+   "p": 355,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Terno Rei",
+   "p": 354,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "GIANA",
+   "p": 349,
+   "pr": "SP",
+   "cf": "baixa",
+   "f": "solo"
+  },
+  {
+   "n": "Ana Cañas",
+   "p": 316,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Cícero",
+   "p": 313,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Curumin",
+   "p": 313,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Ana Vilela",
+   "p": 311,
+   "pr": "SP",
+   "cf": "média",
+   "f": "solo"
+  },
+  {
+   "n": "Mundo Livre S/A",
+   "p": 119,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Pedro Altério",
+   "p": 118,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Hotelo",
+   "p": 116,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Clara Valverde",
+   "p": 113,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Flor Gil",
+   "p": 112,
+   "pr": "BH",
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Pedro Viáfora",
+   "p": 112,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Saulo Duarte",
+   "p": 112,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Josyara",
+   "p": 111,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Seu Pereira",
+   "p": 111,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Lourandes",
+   "p": 111,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Lula Queiroga",
+   "p": 109,
+   "pr": "BH",
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Rogê",
+   "p": 108,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "BUHR",
+   "p": 107,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Sofia Pitta",
+   "p": 106,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Luiza Lian",
+   "p": 106,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Paulo Novaes",
+   "p": 104,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "Luísa e os Alquimistas",
+   "p": 104,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  },
+  {
+   "n": "A Família Cristal",
+   "p": 101,
+   "pr": null,
+   "cf": null,
+   "f": "dupla"
+  }
+ ]
+}
