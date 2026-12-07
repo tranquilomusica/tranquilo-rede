@@ -135,14 +135,13 @@
     const so = (k) => r.emJogo.filter((e) => e.etapa === k && !e.foraPrazo);
     const porCasa = agrupa(so("so_artista"), (e) => e.h || "Casa não definida");
     const porArtista = agrupa(so("so_casa"), (e) => (e.a && e.a[0]) || "Artista não definido");
-    const descubra = r.linhas.filter((e) => e.m === "Descubra" && !["cancelado", "nao_segue", "remarcado"].includes(e.etapa));
-    if (!porCasa.length && !porArtista.length && descubra.length) return "";
+    // O aviso de mês sem #DESCUBRA saiu em 07/12/2026: o Descubra pausa depois das duas edições de dezembro (Isa).
+    if (!porCasa.length && !porArtista.length) return "";
     const bloco = (titulo, grupos, dica) => grupos.length ? `<p style="margin:10px 0 4px"><b>${titulo}</b> <span class="muted">· ${dica}</span></p><div class="list">${grupos.map(([k, es]) => `<div class="row"><span><b>${esc(k)}</b> · ${es.length} ${es.length === 1 ? "data" : "datas"}</span><span class="muted" style="font-size:13px">${es.map((e) => `<a href="#" data-ev="${esc(e.id)}">${ddmm(e.d)}${e.c ? " " + esc(e.c) : ""}${e.a?.length && titulo.startsWith("Falta a casa") ? " · " + esc(e.a[0]) : ""}</a>`).join(", ")}</span></div>`).join("")}</div>` : "";
     return `<div class="card"><b>${esc(maiuscula(r.nome))}</b>${r.diasPrazo != null ? ` <span class="badge ${r.diasPrazo < 0 ? "b-crit" : r.diasPrazo <= 14 ? "b-warn" : ""}">prazo da oferta ${ddmm(r.prazo)}${r.diasPrazo < 0 ? " (passou)" : ` · ${r.diasPrazo} dias`}</span>` : ""}
-      ${descubra.length ? "" : `<div class="alert warn" style="margin-top:8px"><b>Sem #DESCUBRA no Notion</b>Nenhuma data de Descubra cadastrada para ${esc(r.nome)}.</div>`}
       ${bloco("Falta a casa liberar", porCasa, "o artista já disse sim; uma conversa com a casa destrava estas datas")}
       ${bloco("Falta o artista confirmar", porArtista, "a casa já liberou ou fechou")}
-      ${!porCasa.length && !porArtista.length ? '<p class="muted" style="margin-top:8px">Nenhuma data a um passo de fechar.</p>' : ""}</div>`;
+</div>`;
   }
   const agrupa = (xs, f) => { const m = new Map(); for (const x of xs) { const k = f(x); m.set(k, [...(m.get(k) || []), x]); } return [...m].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])); };
 
