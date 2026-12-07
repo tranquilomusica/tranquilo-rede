@@ -4293,6 +4293,19 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       blocosReaisAgenda();
     }
     if (areas.includes("marketing")) {
+      // Material de campanha do artista (pedido da Isa, 07/12/2026): o marketing vê quando o artista com data marcada sobe
+      // release e fotos na ficha, para já começar a montar a campanha antes do contrato assinado. Últimos 14 dias.
+      const fotosDe = (uid) => (E.arqs || []).filter((f) => f.user_id === uid && f.evento_id === "ficha_fotos");
+      const datasDoArtista = (i, nome) => { const vistos = new Set(); return [...turnesDoArtista(i.user_id, nome, E), ...futuros.filter((e) => (e.a || []).some((x) => k(x) === k(nome)))].filter((e) => !vistos.has(e.id) && vistos.add(e.id)).sort((x, y) => x.d.localeCompare(y.d)); };
+      bloco("Material de campanha chegou", "Artista com data marcada subiu release ou fotos na ficha nos últimos 14 dias. Abre a ficha, na parte \"Material para campanha\", para baixar e já montar a campanha.", "campanhas",
+        (E.insc || []).map((i) => { const nome = nomeArtista(i), fotos = fotosDe(i.user_id), rel = String(i.dados?.release || "").trim().length >= 200, fotoLink = !!String(i.dados?.foto || "").trim();
+          const ult = [i.atualizado_em, ...fotos.map((f) => f.em)].filter(Boolean).map(String).sort().pop() || "";
+          return { i, nome, fotos, rel, fotoLink, ult }; })
+          .filter((x) => (x.rel || x.fotos.length || x.fotoLink) && x.ult.slice(0, 10) >= mais(-14))
+          .map((x) => ({ ...x, datas: datasDoArtista(x.i, x.nome) })).filter((x) => x.datas.length)
+          .map((x) => ({ abrir: "insc:" + x.i.id, quem: x.nome, onde: x.datas[0].c || x.datas[0].h || "", quando: x.datas[0].d, ev: x.datas[0],
+            extra: [x.rel ? "release ✓" : "sem release", x.fotos.length ? `${x.fotos.length} ${x.fotos.length === 1 ? "foto" : "fotos"} ✓` : x.fotoLink ? "link de fotos ✓" : "sem fotos", "atualizou " + dm(x.ult.slice(0, 10)), x.datas.length > 1 ? `${x.datas.length} datas` : ""].filter(Boolean).join(" · ") })),
+        { prio: 4, info: true, grupo: ["artista com material", "artistas com material"] });
       const H = S.hub;
       if (H) {
         const kc = TQCampanha.chaveCasa, casaRef = (ref) => (E.casas || []).find((c) => [kc(c.dados?.nome), kc(c.perfil?.vinculo_nome)].includes(kc(ref)));
