@@ -140,6 +140,7 @@ export async function eventosDaApi(token) {
       // Funil de eventos (04/12/2026): etapas da negociação. Só entram nos pacotes de equipe e adm.
       artistica: v('Situação artística da data'), liberacao: v('Liberação da casa'), posicao: v('Posição da casa'),
       apresenta: v('Calendário de negociação Apresenta') === true,
+      divulgacao: v('Links de divulgação'),
     };
   }).filter((e) => e.data);
 }
@@ -215,6 +216,31 @@ function cidadeDoTitulo(nome) {
 }
 
 // Extrai casa (entre parênteses no fim) e line-up do título do evento.
+// Links de divulgação (campo do Notion preenchido pelo marketing, pedido da Marina e da Zerrinha, 07/12/2026): o texto livre vira
+// { t: links do Tranquilo por canal, c: link da casa, a: links dos artistas, tu: links da turnê }. A conferência das casas mostrou
+// que a maioria usa o link errado (sem rastreio ou de show que já passou); com isso cada um vê o seu link certo no portal.
+const MES3 = 'jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez';
+export function lerLinksDivulgacao(texto) {
+  if (!texto || typeof texto !== 'string') return null;
+  const out = { t: [], c: null, a: [], tu: [] };
+  const re = /(?:https?:\/\/)?trnql\.app\/([a-z0-9-]+)/gi;
+  let m, fim = 0, secao = '';
+  while ((m = re.exec(texto))) {
+    const antes = texto.slice(fim, m.index); fim = m.index + m[0].length;
+    const cab = [...antes.matchAll(/\b(TRANQUILO|ARTISTAS?|CASA)\b\s*(?::|\n)/g)].pop(); if (cab) secao = cab[1].toUpperCase();
+    const rotulo = (antes.split(/\n|·/).pop() || '').replace(/\b(TRANQUILO|ARTISTAS?|CASA)\b\s*:/g, '').replace(/[:\s]+$/, '').trim();
+    const slug = m[1].toLowerCase(), u = `https://trnql.app/${slug}`;
+    const canal = slug.match(/-(instagram|whatsapp|email)$/);
+    if (canal) { out.t.push({ c: { instagram: 'Instagram', whatsapp: 'WhatsApp', email: 'E-mail' }[canal[1]], u }); continue; }
+    const dentro = rotulo.match(/\(([^)]+)\)/)?.[1];
+    if (/-turne$/.test(slug)) { out.tu.push({ n: slug.replace(/-turne$/, ''), u }); continue; }
+    if (secao === 'CASA' || /^casa\b/i.test(rotulo) || new RegExp(`^[a-z0-9]+-\\d{1,2}(${MES3})$`).test(slug)) { out.c ||= u; continue; }
+    const nome = (dentro || rotulo.replace(/^(artista|turnê)\s*/i, '') || slug.replace(/-[a-z]*\d{1,2}[a-z]{3}$/, '')).trim();
+    out.a.push({ n: nome, u });
+  }
+  return out.t.length || out.c || out.a.length || out.tu.length ? out : null;
+}
+
 export function lerTitulo(nome) {
   let resto = nome.replace(/^\d{4}-\d{2}-\d{2}:\s*/, '').replace(/^\d{2}\/\d{2}\/\d{4}\s*—\s*/, '');
   let casa = null;
@@ -311,6 +337,7 @@ export function normalizar(eventosBrutos, titulos = {}, hoje = diaEmSP(new Date(
         artistica: e.artistica || null, liberacao: e.liberacao || null, posicao: e.posicao || null, apresenta: !!e.apresenta,
         proposta: ehProposta(status, e),
         link: e.link && /^https?:\/\//i.test(e.link) && !/linkdesativado|linkinutilizado/.test(e.link) ? e.link : null, clima: e.clima,
+        divulgacao: lerLinksDivulgacao(e.divulgacao),
         realizado: passado && !ENCERRADO.has(status),
         cancelado: ENCERRADO.has(status) && status !== 'Duplicado',
         futuro: !passado && !ENCERRADO.has(status),

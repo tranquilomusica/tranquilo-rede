@@ -1190,6 +1190,20 @@ function evLinha(e, extra = "") {
 }
 // Detalhe de uma data (do Notion ou criada no portal), em qualquer acesso (Marina, 18/11/2026: tudo clicável).
 // Público, artista e casa veem o que é deles; números internos só para equipe e adm.
+// Links de divulgação (07/12/2026, a partir da conferência das casas feita pela Zerrinha): cada um vê o SEU link com rastreio,
+// pronto para copiar, porque a maioria das casas estava usando o link comprido, sem rastreio ou de um show que já passou.
+const normNome = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function linksDivulgacao(e, quem = "interno", nome = "") {
+  const L = e.ld; if (!L) return quem === "interno" && e.f ? `<p class="muted" style="font-size:13px;margin-top:12px">Sem links de divulgação no Notion para esta data.</p>` : "";
+  const linha = (rot, u, forte) => `<div class="row" style="gap:8px;flex-wrap:wrap"><span>${forte ? "<b>" + esc(rot) + "</b>" : esc(rot)}</span><span style="display:flex;gap:6px;align-items:center;min-width:0"><code style="word-break:break-all">${esc(u.replace(/^https:\/\//, ""))}</code><button class="btn" data-copy="${esc(u)}" style="padding:4px 10px">Copiar</button></span></div>`;
+  const meu = quem === "artista" ? L.a.filter((a) => normNome(a.n) && (normNome(nome).includes(normNome(a.n)) || normNome(a.n).includes(normNome(nome)))) : [];
+  const turne = quem === "artista" ? L.tu.filter((t) => normNome(nome).startsWith(normNome(t.n).slice(0, 5))) : L.tu;
+  let corpo = "";
+  if (quem === "casa") corpo = L.c ? linha("Link da casa (bio, stories e grupos)", L.c, true) : `<p class="muted">O link da casa para esta data ainda não foi criado. Peça à equipe de marketing antes de divulgar.</p>`;
+  else if (quem === "artista") corpo = (meu.length ? meu.map((a) => linha(`Seu link desta data`, a.u, true)).join("") : `<p class="muted">Seu link desta data ainda não foi criado. Peça à equipe de marketing antes de divulgar.</p>`) + turne.map((t) => linha("Link da turnê", t.u)).join("");
+  else corpo = [L.c ? linha("Casa", L.c, true) : `<div class="alert warn"><b>Falta o link da casa</b>A casa não tem link com rastreio para esta data.</div>`, ...L.a.map((a) => linha(a.n, a.u)), ...L.tu.map((t) => linha("Turnê · " + t.n, t.u)), ...L.t.map((t) => linha("Tranquilo · " + t.c, t.u))].join("");
+  return `<h3 style="margin:18px 0 6px">Links de divulgação</h3><p class="muted" style="font-size:13px;margin:0 0 8px">Use sempre este link (com rastreio). Não copie o endereço comprido que aparece depois de abrir.</p><div class="list">${corpo}</div>`;
+}
 function abrirEvento(id) {
   const e = (S.pac?.eventos || []).find((x) => x.id === id) || (S.pub?.agenda || []).find((x) => x.id === id) || TQConta.eventoPorId?.(id); if (!e) return;
   const interno = ["adm", "equipe"].includes(S.pac?.perfil) || ["adm", "equipe"].includes(S.conta?.perfil.tipo);
@@ -1203,7 +1217,7 @@ function abrirEvento(id) {
   <dt>Ingressos</dt><dd>${e.l ? `<a href="${escHref(e.l)}" target="_blank" rel="noopener">${esc(e.l)}</a>` : "sem link ainda"}</dd>
   ${interno || e.p != null ? `<dt>Público</dt><dd>${e.p != null ? `<b>${fmt(e.p)}</b> pessoas${refC?.mediana ? ` <span class="muted">(mediana de ${esc(e.c)}: ${fmt(refC.mediana)})</span>` : ""}` : "não lançado"}</dd>` : ""}
   ${e.v != null ? `<dt>Ingressos + porta + lista</dt><dd>${fmt(e.v)}</dd>` : ""}${e.x ? `<dt>Capacidade trabalhada</dt><dd>${fmt(e.x)}${e.p ? ` · ocupação ${Math.round(e.p / e.x * 100)}%` : ""}</dd>` : ""}
-  ${e.cl ? `<dt>Observação</dt><dd>${esc(e.cl)}</dd>` : ""}${e.portal?.observacao ? `<dt>Observação</dt><dd>${esc(e.portal.observacao)}</dd>` : ""}</dl>${extra}
+  ${e.cl ? `<dt>Observação</dt><dd>${esc(e.cl)}</dd>` : ""}${e.portal?.observacao ? `<dt>Observação</dt><dd>${esc(e.portal.observacao)}</dd>` : ""}</dl>${linksDivulgacao(e, interno ? "interno" : (S.pac?.perfil || S.conta?.perfil.tipo), S.pac?.nome || S.conta?.perfil.vinculo_nome || "")}${extra}
   <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">${e.l ? `<a class="btn pri" href="${escHref(e.l)}" target="_blank" rel="noopener">Página de ingressos</a>` : ""}${interno && !e.portal ? `<a class="btn" href="${notion(e.id)}" target="_blank" rel="noopener">Abrir no Notion (checklist)</a>` : ""}<button class="btn" onclick="dlg.close()">Fechar</button></div>`;
   if (!$("#dlg").open) $("#dlg").showModal();
 }
@@ -1344,6 +1358,9 @@ function alertasOperacao(P) {
     ...P.eventos.filter((e) => e.r && e.p == null && e.d >= ha90).map((e) => ({ k: "serious", t: "Noite realizada sem público lançado", e })),
     ...P.eventos.filter((e) => e.f && e.d <= em21 && !e.l).map((e) => ({ k: "warn", t: "Data em até 21 dias sem link de ingressos", e })),
     ...P.eventos.filter((e) => e.f && !e.k).map((e) => ({ k: "warn", t: "Data futura sem casa vinculada", e })),
+    // 07/12/2026: sem link com rastreio a casa divulga o link errado e o clique some da conta (conferência da Zerrinha).
+    ...P.eventos.filter((e) => e.f && e.s === "Vendas abertas" && !e.ld).map((e) => ({ k: "warn", t: "Vendas abertas sem Links de divulgação no Notion", e })),
+    ...P.eventos.filter((e) => e.f && e.s === "Vendas abertas" && e.ld && !e.ld.c && e.m !== "Descubra").map((e) => ({ k: "warn", t: "Vendas abertas sem link da casa (Links de divulgação)", e })),
   ];
 }
 
@@ -1578,6 +1595,7 @@ const TELAS = {
     return `<div class="tag">Casa · ${esc(P.cidade)}</div><h1>${esc(P.nome)}</h1><p class="sub">Suas datas com o Tranquilo, o público de cada noite e como ele se compara com a praça e com a rede.</p>
     <div class="stats">${kpi(fmt(fut.length), "próximas datas")}${kpi(fmt(m.noites), "noites realizadas")}${kpi(fmt(m.media), "público médio por noite", m.comPublico ? `${m.comPublico} noites com público lançado` : "público ainda não lançado")}${kpi(ref?.mediana ? fmt(ref.mediana) : "–", `mediana de ${esc(P.cidade)}`, ref?.noites ? `${ref.noites} noites · ${ref.janela}` : "")}${kpi(P.rede ? fmt(P.rede.mediana) : "–", "mediana da rede", "últimos 12 meses")}${m.ocupacao ? kpi(Math.round(m.ocupacao * 100) + "%", "ocupação média") : ""}</div>
     <h2>Próximas datas</h2><div class="list">${fut.map((e) => evLinha(e)).join("") || `<p class="muted">Nenhuma data futura. Fale com a equipe para receber novas datas.</p>`}</div>
+    ${fut.some((e) => e.ld) ? `<h2>Seus links certos</h2><p class="sub">O link com rastreio de cada noite: é o que vai na bio, nos stories e nos grupos. Assim a gente sabe quantas pessoas a casa trouxe.</p><div class="list">${fut.map((e) => `<div class="row" style="gap:8px;flex-wrap:wrap"><span><b>${dt(e.d)}</b> · ${esc(e.a.join(", ") || e.m)}</span>${e.ld?.c ? `<span style="display:flex;gap:6px;align-items:center;min-width:0"><code style="word-break:break-all">${esc(e.ld.c.replace(/^https:\/\//, ""))}</code><button class="btn" data-copy="${esc(e.ld.c)}" style="padding:4px 10px">Copiar</button></span>` : `<span class="muted">link ainda não criado, peça ao marketing</span>`}</div>`).join("")}</div>` : ""}
     ${passosLeitura(fut, "casa", P.hoje)}
     <h2>Histórico</h2><div class="legend"><span><i class="sw"></i> público da noite</span><span><i class="sw ref"></i> mediana de ${esc(P.cidade)}</span></div>
     ${tabela("hcasa", [

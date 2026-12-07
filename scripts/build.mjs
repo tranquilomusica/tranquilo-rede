@@ -105,6 +105,7 @@ async function cifrar(cod, objeto) {
 const compacto = (e) => ({
   id: e.id, d: e.data, n: e.nome, s: e.status, c: e.cidade, m: e.modelo, k: e.casaId, h: e.casa, a: e.artistas,
   p: e.publico, v: e.vendidos, x: e.cap, l: e.link, r: e.realizado, f: e.futuro, z: e.cancelado, cl: e.clima,
+  ...(e.futuro && e.divulgacao ? { ld: e.divulgacao } : {}),
 });
 
 // Referência de público por praça: últimos 12 meses (ou histórico, quando há pouca base).

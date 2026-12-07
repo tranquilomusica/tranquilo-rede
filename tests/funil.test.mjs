@@ -128,3 +128,13 @@ ok(htmlP.includes('<b>Rael</b>'), 'prospecção lista quem não está no funil')
 ok(!htmlP.includes('<b>Carol Biazin</b>') && htmlP.includes('Carol Biazin · 1 proposta'), 'quem já está numa proposta sai da lista principal');
 ok(htmlP.includes('Tofani · 1 proposta'), 'acha o artista dentro de uma dupla ("FBC + Tofani")');
 ok(F.telaProspeccao({ hoje, funil: [{ id: 'f', d: '2027-01-15', s: 'Avaliando viabilidade', a: ['Francisco El Hombre'] }], prospeccao: { ...prosp, artistas: [{ n: 'Fran', p: 800, pr: 'SP', cf: 'média', f: 'solo' }] } }).includes('<b>Fran</b>'), 'nome curto não casa com pedaço de outro nome (Fran ≠ Francisco)');
+
+// ---------- links de divulgação (07/12/2026) ----------
+const { lerLinksDivulgacao: LD } = await import('../scripts/dados.mjs');
+const ld1 = LD('TRANQUILO\nInstagram: trnql.app/sp07dez-instagram\nWhatsApp: trnql.app/sp07dez-whatsapp\n\nARTISTAS\nGustavito: trnql.app/gustavito-sp07dez\n\nCASA\nRooftap: trnql.app/rooftap-07dez');
+ok(ld1.c === 'https://trnql.app/rooftap-07dez' && ld1.t.length === 2 && ld1.a[0].n === 'Gustavito', 'links: formato em blocos (casa, canais, artista)');
+const ld2 = LD('Tranquilo: trnql.app/sa10dez-instagram · Artista (Medulla): trnql.app/medulla-santoandre10dez · turnê: trnql.app/medulla-turne');
+ok(ld2.c === null && ld2.a[0].n === 'Medulla' && ld2.tu[0].n === 'medulla', 'links: formato em linha, sem link da casa');
+const ld3 = LD('CASA: trnql.app/herval-14dez\nARTISTAS: Artista (Castello Branco): trnql.app/castello-branco-santos14dez');
+ok(ld3.c === 'https://trnql.app/herval-14dez' && ld3.a[0].n === 'Castello Branco', 'links: casa e artista na mesma linha de seção');
+ok(LD('') === null && LD('sem link nenhum') === null, 'links: campo vazio vira null');
