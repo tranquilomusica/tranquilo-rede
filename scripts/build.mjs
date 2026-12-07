@@ -174,6 +174,8 @@ const funil = comPropostas.filter((e) => e.data >= seteMeses).map((e) => ({
 // Prospecção de artistas (pedido da Marina, 07/12/2026: "quero tudo no portal"): lista do ranking de potencial, só equipe e adm.
 // Quem já está no funil sai na tela (src/funil.js compara os nomes com as propostas do Notion).
 const prospeccao = JSON.parse(await readFile(path.join(RAIZ, 'data/prospeccao.json'), 'utf8'));
+// Shows que preocupam (pedido da Marina, 07/12/2026): ranking de preocupação do marketing (Zerrinha), só equipe e adm.
+const preocupacao = JSON.parse(await readFile(path.join(RAIZ, 'data/preocupacao.json'), 'utf8'));
 const metasFunil = Object.fromEntries((process.env.FUNIL_METAS || '').split(/[,;\s]+/).map((p) => p.match(/^(\d{4}-\d{2})[:=](\d+)$/)).filter(Boolean).map((m) => [m[1], +m[2]]));
 const baseOk = base.map((b) => ({ id: b.id, q: b.pergunta, s: b.status }));
 
@@ -194,11 +196,11 @@ for (const c of [...casas.values()].sort((x, y) => x.nome.localeCompare(y.nome))
     ficha_notion: { ...(/^Casa (em|da rede)\b/.test(c.nome) ? {} : { nome: c.nome }), ...(fichaNotion[String(c.id).replace(/-/g, '')] || {}) },
   }, { cidades: c.cidade });
 }
-await pacote('equipe', 'equipe', 'Equipe Tranquilo', { eventos: todos, base: baseOk, metodo, enderecos: enderecosDe(eventos), fichas: fichaNotion, noites: noitesDe(eventos), notion: { fonte: fonteBases, ...bases.equipe }, funil, metasFunil, prospeccao });
+await pacote('equipe', 'equipe', 'Equipe Tranquilo', { eventos: todos, base: baseOk, metodo, enderecos: enderecosDe(eventos), fichas: fichaNotion, noites: noitesDe(eventos), notion: { fonte: fonteBases, ...bases.equipe }, funil, metasFunil, prospeccao, preocupacao, preocupacao });
 // O pacote de adm leva a lista de todos os códigos, para distribuir.
 const codAdm = await codigo('adm', 'adm');
 pacotes.push([codAdm, {
-  ...comum, perfil: 'adm', nome: 'Administração', eventos: todos, base: baseOk, metodo, enderecos: enderecosDe(eventos), fichas: fichaNotion, noites: noitesDe(eventos), notion: { fonte: fonteBases, ...bases.adm }, funil, metasFunil, prospeccao,
+  ...comum, perfil: 'adm', nome: 'Administração', eventos: todos, base: baseOk, metodo, enderecos: enderecosDe(eventos), fichas: fichaNotion, noites: noitesDe(eventos), notion: { fonte: fonteBases, ...bases.adm }, funil, metasFunil, prospeccao, preocupacao,
   acessos: [...acessos, { tipo: 'adm', nome: 'Administração', codigo: codAdm }],
 }]);
 acessos.push({ tipo: 'adm', nome: 'Administração', codigo: codAdm });

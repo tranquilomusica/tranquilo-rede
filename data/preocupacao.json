@@ -1,0 +1,70 @@
+{
+ "leitura": "2026-12-03",
+ "fonte": "Controle das casas da Zerrinha (marketing): venda e cliques do painel do Bruno em 03/12, conferência do Instagram e dos grupos",
+ "shows": [
+  {
+   "show": "Medulla BH",
+   "d": "2026-12-13",
+   "casa": "Distrital",
+   "venda": 9,
+   "cliques": 2,
+   "porque": "A menor venda de todas. A casa quase não traz clique, e o link da bio está errado."
+  },
+  {
+   "show": "Medulla Santo André",
+   "d": "2026-12-10",
+   "casa": "Clotilde",
+   "venda": 20,
+   "cliques": 14,
+   "porque": "Falta menos de uma semana e a venda está baixa. A casa faz a parte dela, mas o anúncio está zerado."
+  },
+  {
+   "show": "Castello Santos",
+   "d": "2026-12-14",
+   "casa": "Herval",
+   "venda": 19,
+   "cliques": 5,
+   "porque": "O anúncio teve 273 cliques e quase não vendeu. A casa está sem link na bio. Falta o e-mail de lançamento."
+  },
+  {
+   "show": "Castello Santo André",
+   "d": "2026-12-16",
+   "casa": "Clotilde",
+   "venda": 17,
+   "cliques": 15,
+   "porque": "A casa vai bem, a venda vai mal. Falta anúncio e falta os nossos canais."
+  },
+  {
+   "show": "YOÙN Brasília",
+   "d": "2026-12-10",
+   "casa": "Infinu",
+   "venda": 41,
+   "cliques": 1,
+   "porque": "Vende pelo artista. A casa não traz clique e o link do Linktree está errado."
+  },
+  {
+   "show": "Castello Campinas",
+   "d": "2026-12-15",
+   "casa": "Maritaka",
+   "venda": 28,
+   "cliques": 0,
+   "porque": "A casa não fez nada. Quem vende é o artista."
+  },
+  {
+   "show": "Castello BH",
+   "d": "2026-12-18",
+   "casa": "Distrital",
+   "venda": 30,
+   "cliques": 2,
+   "porque": "A venda está ok pra data. Os cliques não aparecem porque o link está errado."
+  },
+  {
+   "show": "Medulla SP",
+   "d": "2026-12-22",
+   "casa": "Rooftap",
+   "venda": 48,
+   "cliques": 2,
+   "porque": "A melhor venda, e ainda tem tempo. Falta o flyer do Rooftap."
+  }
+ ]
+}

@@ -138,3 +138,10 @@ ok(ld2.c === null && ld2.a[0].n === 'Medulla' && ld2.tu[0].n === 'medulla', 'lin
 const ld3 = LD('CASA: trnql.app/herval-14dez\nARTISTAS: Artista (Castello Branco): trnql.app/castello-branco-santos14dez');
 ok(ld3.c === 'https://trnql.app/herval-14dez' && ld3.a[0].n === 'Castello Branco', 'links: casa e artista na mesma linha de seção');
 ok(LD('') === null && LD('sem link nenhum') === null, 'links: campo vazio vira null');
+
+// ---------- shows que preocupam (07/12/2026) ----------
+const pre = { leitura: '2026-12-03', fonte: 'teste', shows: [{ show: 'Já foi', d: '2026-12-01', casa: 'X', venda: 1, cliques: 0, porque: 'a' }, { show: 'Medulla BH', d: '2026-12-13', casa: 'Distrital', venda: 9, cliques: 2, porque: 'link errado' }] };
+const hp = F.telaPreocupacao({ hoje: '2026-12-07', preocupacao: pre, eventos: [{ id: 'm', d: '2026-12-13', h: 'Distrital', c: 'Belo Horizonte', x: 150 }] });
+ok(hp.includes('Medulla BH') && !hp.includes('Já foi') && hp.includes('1 show da leitura já passou'), 'preocupação: show que passou sai da lista');
+ok(hp.includes('faltam 6 dias') && hp.includes('de 150 (6%)') && hp.includes('sem link da casa no Notion') && hp.includes('data-ev="m"'), 'preocupação: dias, capacidade, link e ficha vêm do Notion');
+ok(hp.includes('Leitura de 4 dias atrás'), 'preocupação: avisa leitura velha');

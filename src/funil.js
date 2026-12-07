@@ -169,6 +169,34 @@
     <p class="muted" style="font-size:13px;margin-top:14px">Confiança <b>baixa</b> quer dizer que faltam dados (plays não coletados, perfil a conferir), não que o artista é ruim: confira o perfil antes de ofertar. ${esc(L.referencias)} Quem foi abordado e recusou: marque no Notion como "Não segue" para sair da próxima lista. Lista de ${esc(L.gerado.split("-").reverse().join("/"))}.</p>`;
   }
 
+  // Shows que preocupam (07/12/2026): ranking de preocupação do marketing (controle das casas da Zerrinha). Venda, cliques e o
+  // porquê vêm da leitura dela (data/preocupacao.json); dias até o show e o link da casa vêm do Notion a cada atualização.
+  // Mede shows e etapas da campanha, não pessoas: cada linha diz o que falta fazer.
+  function telaPreocupacao(P) {
+    const L = P.preocupacao, hoje = P.hoje;
+    const cab = `<div class="tag">Marketing</div><h1>Shows que preocupam</h1>`;
+    if (!L?.shows?.length) return cab + `<p class="muted">Ranking ainda não disponível.</p>`;
+    const idade = diasEntre(L.leitura, hoje);
+    const acha = (x) => (P.eventos || []).find((e) => e.d === x.d && norm(e.h).includes(norm(x.casa)));
+    const vivos = L.shows.filter((x) => x.d >= hoje).map((x, i) => ({ ...x, pos: i + 1, e: acha(x), dias: diasEntre(hoje, x.d) }));
+    const passados = L.shows.length - vivos.length;
+    const quando = (n) => (n === 0 ? "hoje" : n === 1 ? "amanhã" : `faltam ${n} dias`);
+    const linha = (x) => {
+      const e = x.e, cap = e?.x, link = e?.ld?.c;
+      return `<div class="card"${e ? ` data-ev="${esc(e.id)}" tabindex="0" style="cursor:pointer"` : ""}>
+        <div class="row" style="flex-wrap:wrap;gap:8px"><b>${x.pos}. ${esc(x.show)}</b><span><span class="badge ${x.dias <= 3 ? "b-crit" : x.dias <= 7 ? "b-warn" : ""}">${quando(x.dias)} · ${ddmm(x.d)}</span></span></div>
+        <div class="muted" style="font-size:13px;margin:4px 0 8px">${esc(e?.h || x.casa)}${e?.c ? " · " + esc(e.c) : ""}</div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px"><span><b>${x.venda}</b> vendidos${cap ? ` de ${cap} (${Math.round((x.venda / cap) * 100)}%)` : ""}</span><span><b>${x.cliques}</b> cliques da casa</span>
+        ${link ? `<span class="badge b-good">link da casa no Notion</span>` : `<span class="badge b-crit">sem link da casa no Notion</span>`}</div>
+        <p style="margin:0">${esc(x.porque)}</p></div>`;
+    };
+    return cab + `<p class="sub">O ranking do marketing: os shows com venda mais preocupante para o tempo que falta, e o porquê de cada um. Serve para decidir a próxima ação com a casa e com a campanha.</p>
+    <p class="muted" style="font-size:13px;margin-top:-6px">Venda, cliques e análise: leitura de <b>${ddmm(L.leitura)}</b> (${esc(L.fonte)}). Dias até o show e link da casa: Notion, a cada atualização.</p>
+    ${idade > 3 ? `<div class="alert warn"><b>Leitura de ${idade} dias atrás</b>Venda e cliques mudaram desde então. Peça uma leitura nova ao marketing antes de decidir.</div>` : ""}
+    <div class="grid g2">${vivos.map(linha).join("") || '<p class="muted">Nenhum show da leitura pela frente.</p>'}</div>
+    ${passados ? `<p class="muted" style="font-size:13px;margin-top:14px">${passados} ${passados === 1 ? "show da leitura já passou e saiu" : "shows da leitura já passaram e saíram"} da lista.</p>` : ""}`;
+  }
+
   function tela(P, { metas = {}, taxa = 0.5, meses = 4 } = {}) {
     const hoje = P.hoje, datas = P.funil || [];
     const temNegociacao = datas.some((e) => e.sa || e.lc || e.pc);
@@ -198,5 +226,5 @@
     <p class="muted" style="font-size:13px;margin-top:14px">Como contamos: <b>garantido</b> = realizado, passou sem baixa ou confirmado (status operacional no Notion, ou artista confirmou e a casa liberou ou fechou). <b>Em jogo</b> = artista ou casa pendente, ou em negociação. Datas do calendário do Apresenta a menos de ${PRAZO_APRESENTA} dias só saem com exceção ao prazo e não entram na projeção. <b>Projeção</b> = garantidos + datas em jogo dentro do prazo × conversão. <b>Prazo da oferta</b> = dia 20 do segundo mês anterior. Cancelados e remarcados não contam para a meta e ficam à parte. As metas digitadas aqui ficam só neste navegador.</p>`;
   }
 
-  g.TQFunil = { ETAPAS, etapa, resumo, historico, prazoOferta, lerMetas, mesMais, tela, telaProspeccao, destrava, PRAZO_APRESENTA };
+  g.TQFunil = { ETAPAS, etapa, resumo, historico, prazoOferta, lerMetas, mesMais, tela, telaProspeccao, telaPreocupacao, destrava, PRAZO_APRESENTA };
 })(typeof window !== "undefined" ? window : globalThis);
