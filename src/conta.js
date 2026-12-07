@@ -156,14 +156,19 @@ const TQConta = (() => {
     db.conv ||= {}; db.avisos ||= []; db.modContr ||= []; db.contr ||= [];
     const gravar = () => { try { localStorage.setItem(CH, JSON.stringify(db)); } catch {} };
     const id = () => crypto.randomUUID();
-    const eu = () => db.sessao && db.usuarios[db.sessao]?.perfil;
+    const euReal = () => db.sessao && db.usuarios[db.sessao]?.perfil;
+    // Empresário "agindo como" um artista dele (v42): as leituras e gravações do artista vão para a conta do artista.
+    let ATU = null; const quem = () => ATU || db.sessao; const eu = () => (ATU && db.usuarios[ATU]?.perfil) || euReal();
+    const agendaOuAdm = () => { const p = euReal(); return p?.tipo === "adm" || (p?.tipo === "equipe" && (!p.areas?.length || p.areas.includes("agenda"))); };
+    const semEmail = (p) => /@sem-email\.tranquilo\.invalid$/.test(p?.email || "");
+    const representados = () => { const p = euReal(); return p?.tipo === "empresario" ? (db.empArt || []).filter((x) => x.empresario_email === p.email).map((x) => x.artista) : []; };
     const exigeEquipe = () => { if (!["equipe", "adm"].includes(eu()?.tipo)) throw new Error("Sem permissão."); };
     const campDemoVisiveis = (h) => { const p = eu(); if (["equipe", "adm"].includes(p?.tipo)) return h.campanhas || []; if (p?.tipo !== "casa") return [];
       const cv = db.conv?.[p.email], ks = [p.vinculo_nome, cv?.tipo === "casa" && cv.aceito_em && cv.vinculo_nome].filter(Boolean).map(TQCampanha.chaveCasa).filter(Boolean);
       return (h.campanhas || []).filter((c) => ks.includes(TQCampanha.chaveCasa(c.casa_ref))); };
     const agora = () => new Date().toISOString();
     return {
-      async sessao() { return eu() || null; },
+      async sessao() { return euReal() || null; },
       async entrar(email, senha) {
         const u = Object.values(db.usuarios).find((x) => x.perfil.email === email.toLowerCase().trim());
         if (!u || u.senha !== senha) throw new Error("E-mail ou senha incorretos.");
@@ -177,18 +182,42 @@ const TQConta = (() => {
         return { perfil };
       },
       async recuperar() { return true; },
-      async sair() { db.sessao = null; gravar(); },
-      async minhaInscricao() { const i = db.insc[db.sessao]; return i ? { ...i, dados: { ...i.dados, ...((db.sens || {})[db.sessao] || {}) } } : null; },
+      async sair() { ATU = null; db.sessao = null; gravar(); },
+      // ---------- empresário (v42, mesmas regras do banco) ----------
+      agirComo(uid) { ATU = uid || null; },
+      async perfilDe(uid) { const p = db.usuarios[uid]?.perfil; if (!p || !(uid === db.sessao || representados().includes(uid) || ["equipe", "adm"].includes(euReal()?.tipo))) throw new Error("Sem permissão."); return { ...p }; },
+      async meusArtistas() { return representados().map((u) => db.usuarios[u]?.perfil).filter(Boolean).map((p) => ({ id: p.id, nome: p.nome, vinculo_nome: p.vinculo_nome, codigo_acesso: p.codigo_acesso || null, sem_email: semEmail(p) }))
+        .sort((a, b) => String(a.vinculo_nome || a.nome).localeCompare(String(b.vinculo_nome || b.nome), "pt-BR")); },
+      async empresariosDoArtista(uid) { if (!(uid === quem() || representados().includes(uid) || agendaOuAdm())) return [];
+        return (db.empArt || []).filter((x) => x.artista === uid).map((x) => { const p = Object.values(db.usuarios).find((u) => u.perfil.email === x.empresario_email && u.perfil.tipo === "empresario")?.perfil;
+          return { email: x.empresario_email, nome: p?.nome || db.conv[x.empresario_email]?.nome || "", tem_conta: !!p }; }); },
+      async vinculosEmpresarios() { if (!agendaOuAdm()) throw new Error("Sem permissão."); return (db.empArt || []).map((x) => ({ ...x })); },
+      async ligarEmpresario(email, artista) {
+        if (!agendaOuAdm()) throw new Error("Ligar artista a empresário é da área de Agenda (ou da administração).");
+        email = String(email || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("E-mail do empresário inválido.");
+        if (db.usuarios[artista]?.perfil.tipo !== "artista") throw new Error("Só conta de artista pode ser ligada a empresário.");
+        db.empArt ||= []; if (!db.empArt.some((x) => x.empresario_email === email && x.artista === artista)) db.empArt.push({ empresario_email: email, artista, criado_por: db.sessao, criado_em: agora() }); gravar();
+      },
+      async desligarEmpresario(email, artista) { if (!agendaOuAdm()) throw new Error("Sem permissão."); db.empArt = (db.empArt || []).filter((x) => !(x.empresario_email === email && x.artista === artista)); gravar(); },
+      async criarArtistaSemEmail({ nome, empresario, vinculo, codigo }) {
+        if (!agendaOuAdm()) throw new Error("Criar artista para um empresário é da área de Agenda (ou da administração).");
+        nome = String(nome || "").replace(/\s+/g, " ").trim(); if (nome.length < 2 || nome.length > 120) throw new Error("Escreva o nome do artista.");
+        empresario = String(empresario || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(empresario)) throw new Error("E-mail do empresário inválido.");
+        if (Object.values(db.usuarios).some((u) => u.perfil.email === empresario && u.perfil.tipo !== "empresario")) throw new Error("Este e-mail já é de outra conta da rede (não de empresário).");
+        const uid = id(); db.usuarios[uid] = { senha: null, perfil: { id: uid, email: `artista-${uid.replace(/-/g, "")}@sem-email.tranquilo.invalid`, nome, tipo: "artista", codigo_acesso: codigo || null, vinculo_nome: vinculo || nome, criado_em: agora(), senha_definida: false } };
+        (db.empArt ||= []).push({ empresario_email: empresario, artista: uid, criado_por: db.sessao, criado_em: agora() }); gravar(); return uid;
+      },
+      async minhaInscricao() { const i = db.insc[quem()]; return i ? { ...i, dados: { ...i.dados, ...((db.sens || {})[quem()] || {}) } } : null; },
       // Mesmas regras do banco (v41): sem curadoria e sem aprovação, a ficha muda a qualquer momento e o status não volta
       // para fila; só a participação encerrada trava. Os dados sensíveis vão para outra tabela (artistas_sensiveis).
       async salvarInscricao(dados, enviar) {
-        const atual = db.insc[db.sessao];
+        const atual = db.insc[quem()];
         if (atual?.status === "encerrada") throw new Error("Participação encerrada: a ficha não muda mais. Fale com a equipe do Tranquilo.");
         const { pub, sens } = separarSensiveis(dados), pc = R.preCuradoria(pub);
         const status = atual ? (enviar && ["rascunho", "ajustes"].includes(atual.status) ? "em_curadoria" : atual.status) : enviar ? "em_curadoria" : "rascunho";
-        db.insc[db.sessao] = { ...(atual || { id: id(), user_id: db.sessao, criado_em: agora() }), dados: pub, status,
+        db.insc[quem()] = { ...(atual || { id: id(), user_id: quem(), criado_em: agora() }), dados: pub, status,
           score: pc.score, faixa: pc.faixa, score_detalhe: pc.detalhe, alertas: pc.alertas, enviado_em: atual?.enviado_em || (status === "em_curadoria" ? agora() : null), atualizado_em: agora() };
-        db.sens ||= {}; db.sens[db.sessao] = { ...(db.sens[db.sessao] || {}), ...sens };
+        db.sens ||= {}; db.sens[quem()] = { ...(db.sens[quem()] || {}), ...sens };
         gravar(); return this.minhaInscricao();
       },
       async minhaCasa() { return db.casas[db.sessao] || null; },
@@ -200,10 +229,10 @@ const TQConta = (() => {
           status, pendencias: pend, enviado_em: status === "em_analise" ? agora() : atual?.enviado_em || null, atualizado_em: agora() };
         gravar(); return db.casas[db.sessao];
       },
-      async meuChecklist() { return db.chk.filter((c) => c.user_id === db.sessao); },
+      async meuChecklist() { return db.chk.filter((c) => c.user_id === quem()); },
       async marcar(evento_id, item, feito) {
-        db.chk = db.chk.filter((c) => !(c.user_id === db.sessao && c.evento_id === evento_id && c.item === item));
-        if (feito) db.chk.push({ user_id: db.sessao, evento_id, item, feito: true, atualizado_em: agora() });
+        db.chk = db.chk.filter((c) => !(c.user_id === quem() && c.evento_id === evento_id && c.item === item));
+        if (feito) db.chk.push({ user_id: quem(), evento_id, item, feito: true, atualizado_em: agora() });
         gravar();
       },
       async registrar(evento_id, r) {
@@ -253,7 +282,8 @@ const TQConta = (() => {
       async registrosTodos() { exigeEquipe(); return db.reg; },
       // convites, primeiro acesso e avisos
       async convidar(c) {
-        exigeEquipe(); if (eu().tipo !== "adm" && !["artista", "casa"].includes(c.tipo)) throw new Error("Só a administração convida para equipe ou administração.");
+        exigeEquipe(); if (eu().tipo !== "adm" && !["artista", "casa", "empresario"].includes(c.tipo)) throw new Error("Só a administração convida para equipe ou administração.");
+        if (c.tipo === "empresario" && !agendaOuAdm()) throw new Error("Convidar empresário é da área de Agenda (ou da administração).");
         const email = c.email.toLowerCase().trim(); db.conv[email] = { ...db.conv[email], ...c, email, criado_em: db.conv[email]?.criado_em || agora(), criado_por: db.conv[email]?.criado_por || db.sessao, aceito_em: db.conv[email]?.aceito_em || null }; gravar();
         return { enviado: false, demo: true };
       },
@@ -262,10 +292,10 @@ const TQConta = (() => {
       async marcarTutorialEnviado(email) { if (db.conv[email]) { db.conv[email].tutorial_enviado_em = agora(); gravar(); } },
       async enviarLinkSenha() { return { enviado: false, demo: true }; },
       precisaSenha() { return false; },
-      async definirSenha(senha) { db.usuarios[db.sessao].senha = senha; eu().senha_definida = true; eu().senha_portal = true; gravar(); },
-      async marcarTutorial() { eu().tutorial_visto_em = agora(); gravar(); },
+      async definirSenha(senha) { db.usuarios[db.sessao].senha = senha; euReal().senha_definida = true; euReal().senha_portal = true; gravar(); },
+      async marcarTutorial() { euReal().tutorial_visto_em = agora(); gravar(); },
       async reivindicar() {
-        const p = eu(), c = p && db.conv[p.email]; if (!c || c.aceito_em) return false;
+        const p = euReal(), c = p && db.conv[p.email]; if (!c || c.aceito_em) return false;
         Object.assign(p, { tipo: c.tipo, codigo_acesso: c.codigo_acesso || p.codigo_acesso, vinculo_nome: c.vinculo_nome || p.vinculo_nome, funcoes: c.tipo === "casa" ? c.funcoes || null : null, ...(c.areas?.length && ["equipe", "adm"].includes(c.tipo) ? { areas: c.areas } : {}) }); c.aceito_em = agora(); gravar(); return true;
       },
       async avisar(a) { if (!db.avisos.some((x) => x.cidade.toLowerCase() === a.cidade.toLowerCase() && x.contato.toLowerCase() === a.contato.toLowerCase())) db.avisos.push({ ...a, id: id(), criado_em: agora() }); gravar(); },
@@ -340,17 +370,18 @@ const TQConta = (() => {
       // Contrato automático (mesmas regras do banco, supabase/schema.sql v7).
       async modelosContrato() { exigeEquipe(); return db.modContr; },
       async salvarModeloContrato(m) { exigeEquipe(); if (m.id) Object.assign(db.modContr.find((x) => x.id === m.id), m); else db.modContr.unshift({ ...m, id: id(), ativo: true, criado_em: agora() }); gravar(); },
-      async contratos() { const p = eu(); return db.contr.filter((c) => ["equipe", "adm"].includes(p?.tipo) || c.user_id === db.sessao); },
+      async contratos() { const p = eu(); return db.contr.filter((c) => ["equipe", "adm"].includes(p?.tipo) || c.user_id === quem()); },
       async criarContrato(c) { exigeEquipe(); const n = { ...c, id: id(), status: "enviado", dados: {}, lido_fim_em: null, criado_por: db.sessao, criado_em: agora() }; db.contr.unshift(n); gravar(); return n; },
       async cancelarContrato(cid) { exigeEquipe(); const c = db.contr.find((x) => x.id === cid); if (c?.conferido_em) throw new Error("Contrato já conferido pela equipe não pode ser alterado."); if (c?.status === "enviado") { c.status = "cancelado"; gravar(); } },
       async contratoSalvarDados(cid, d) {
-        const c = db.contr.find((x) => x.id === cid && x.user_id === db.sessao && x.status === "enviado" && !x.conferido_em); if (!c) throw new Error("Contrato não encontrado, já assinado ou já conferido pela equipe.");
+        const c = db.contr.find((x) => x.id === cid && x.user_id === quem() && x.status === "enviado" && !x.conferido_em); if (!c) throw new Error("Contrato não encontrado, já assinado ou já conferido pela equipe.");
         for (const [k, v] of Object.entries(d)) { if (!c.campos.some((x) => x.chave === k)) throw new Error(`Campo ${k} não existe neste contrato.`); if (typeof v !== "string" || v.length > 300 || /[{}]{2}/.test(v)) throw new Error(`Valor inválido em ${k}.`); }
         c.dados = d; c.lido_fim_em = null; gravar();
       },
-      async contratoLido(cid) { const c = db.contr.find((x) => x.id === cid && x.user_id === db.sessao && x.status === "enviado"); if (c && !c.lido_fim_em) { c.lido_fim_em = agora(); gravar(); } },
+      async contratoLido(cid) { const c = db.contr.find((x) => x.id === cid && x.user_id === quem() && x.status === "enviado"); if (c && !c.lido_fim_em) { c.lido_fim_em = agora(); gravar(); } },
       async assinarContrato(cid, nome, h) {
-        const c = db.contr.find((x) => x.id === cid && x.user_id === db.sessao && x.status === "enviado"); if (!c) throw new Error("Contrato não encontrado ou já assinado.");
+        const c = db.contr.find((x) => x.id === cid && x.user_id === quem() && x.status === "enviado"); if (!c) throw new Error("Contrato não encontrado ou já assinado.");
+        if (ATU && !semEmail(db.usuarios[ATU]?.perfil) && db.empAssina !== "todos") throw new Error("Este contrato é assinado pelo próprio artista, na conta dele.");
         const falta = c.campos.filter((x) => !String(c.dados[x.chave] ?? "").trim()).map((x) => x.rotulo); if (falta.length) throw new Error(`Faltam dados — preencha antes de assinar: ${falta.join(", ")}.`);
         if (!c.lido_fim_em) throw new Error("Leia o contrato até o fim antes de assinar.");
         nome = String(nome || "").replace(/\s+/g, " ").trim(); if (nome.length < 5 || !/\s/.test(nome)) throw new Error("Digite o seu nome completo para assinar (é a sua assinatura).");
@@ -473,7 +504,7 @@ const TQConta = (() => {
         const p = eu(), minha = Object.values(db.casas).find((c) => c.user_id === db.sessao), k = (x) => String(x || "").trim().toLowerCase();
         // Funcionário da casa (Líder Local, Anfitrião…) vê as datas da própria casa, como o dono (banco v35).
         const daEquipeDaCasa = (d) => p?.tipo === "casa" && p.funcoes?.length && p.vinculo_nome && k(d.casa_nome) === k(p.vinculo_nome);
-        return (db.datasP || []).filter((d) => ["equipe", "adm"].includes(p?.tipo) || (minha && d.casa_id === minha.id) || daEquipeDaCasa(d) || (d.artistas || []).some((a) => a.user_id === db.sessao));
+        return (db.datasP || []).filter((d) => ["equipe", "adm"].includes(p?.tipo) || (minha && d.casa_id === minha.id) || daEquipeDaCasa(d) || (d.artistas || []).some((a) => a.user_id === quem()));
       },
       async salvarDataPortal(d) {
         exigeEquipe(); db.datasP ||= [];
@@ -491,11 +522,11 @@ const TQConta = (() => {
       async criarDocumento() { throw new Error("No modo demonstração os documentos não são guardados."); },
       async apagarDocumento() {},
       // Arquivos: no modo demonstração só o contrato assinado e o comprovante de passo "chegam" (fica o nome, não o conteúdo).
-      async meusArquivos() { const out = {}; for (const f of (db.arqs || []).filter((x) => x.user_id === db.sessao)) (out[f.evento_id] ||= []).unshift(f); return out; },
+      async meusArquivos() { const out = {}; for (const f of (db.arqs || []).filter((x) => x.user_id === quem())) (out[f.evento_id] ||= []).unshift(f); return out; },
       async enviarArquivo(eventoId, arquivo) {
         if (!/^(contrato|passo|ficha)_/.test(eventoId)) throw new Error("O envio de arquivos funciona só com o banco ligado (fora do modo demonstração).");
         const nome = `${Date.now()}-${String(arquivo?.name || "contrato.pdf").replace(/[^\w.-]+/g, "_").slice(-80)}`;
-        (db.arqs ||= []).push({ user_id: db.sessao, evento_id: eventoId, nome, caminho: `${db.sessao}/${eventoId}/${nome}`, em: agora() }); gravar();
+        (db.arqs ||= []).push({ user_id: quem(), evento_id: eventoId, nome, caminho: `${quem()}/${eventoId}/${nome}`, em: agora() }); gravar();
       },
       async linkArquivo() { return null; },
       async arquivosTodos() { exigeEquipe(); return [...(db.arqs || [])].sort((a, b) => b.em.localeCompare(a.em)); },
@@ -551,7 +582,10 @@ const TQConta = (() => {
     const base = () => location.origin + location.pathname;
     let TEM_CONTEUDO = true;   // banco com a v18 (documento dentro da página)
     const ok = ({ data, error }) => { if (error) throw new Error(traduz(error.message)); return data; };
-    const uid = async () => (await sb.auth.getUser()).data.user?.id;
+    // Empresário "agindo como" um artista dele (v42): o banco confere o vínculo (represento()) em cada leitura e gravação.
+    let ATU = null;
+    const uidReal = async () => (await sb.auth.getUser()).data.user?.id;
+    const uid = async () => ATU || (await uidReal());
     // O código de acesso não sai na leitura de perfis (só por meu_acesso, e o de todos só para a adm: schema v8).
     // Banco ainda sem a v8: lê como antes.
     const COLS0 = "id,email,nome,tipo,whatsapp,vinculo_nome,criado_em,tutorial_visto_em,senha_definida,vinculo_pedido_nome,vinculo_pedido_em", COLS = COLS0 + ",funcoes,areas";
@@ -615,7 +649,7 @@ const TQConta = (() => {
         return r.session ? { perfil: await perfil() } : { confirmar: true };
       },
       async recuperar(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })); return true; },
-      async sair() { await sb.auth.signOut(); },
+      async sair() { ATU = null; await sb.auth.signOut(); },
       // Ficha do artista = inscricoes_artistas (toda a equipe lê) + artistas_sensiveis (CPF/RG/banco: só o artista, a Agenda e a
       // adm; banco v41). A tela vê as duas juntas em .dados; ao salvar, cada parte vai para a sua tabela.
       async minhaInscricao() {
@@ -677,7 +711,7 @@ const TQConta = (() => {
       // "Seu histórico": colunas de quem e quando (feito_por, publicada_por, importada_por, atualizado_por...) e, para a
       // equipe, o diário de uso da própria pessoa. Cada leitura falha sozinha (banco antigo ou sem permissão) sem derrubar a tela.
       async meuHistorico(tipo, desde) {
-        const u = await uid(), eqp = ["equipe", "adm"].includes(tipo);
+        const u = await uidReal(), eqp = ["equipe", "adm"].includes(tipo);
         const q = (pr) => Promise.resolve(pr).then((r) => (r?.error ? [] : r?.data || []), () => []);
         const [campanhas, campHist, campFeitos, sem] = await Promise.all([
           eqp ? q(sb.from("campanhas").select("id,titulo,casa_ref,importada_em,importada_por").eq("importada_por", u).gte("importada_em", desde)) : [],
@@ -720,7 +754,7 @@ const TQConta = (() => {
       async registrosTodos() { return ok(await sb.from("registros_noite").select("*").order("criado_em", { ascending: false })); },
       // convites, primeiro acesso e avisos
       async convidar(c) {
-        const linha = { email: c.email.toLowerCase().trim(), tipo: c.tipo, nome: c.nome || "", whatsapp: c.whatsapp || null, codigo_acesso: c.codigo_acesso || null, vinculo_nome: c.vinculo_nome || null, criado_por: await uid(), ...(c.areas?.length ? { areas: c.areas } : {}) };
+        const linha = { email: c.email.toLowerCase().trim(), tipo: c.tipo, nome: c.nome || "", whatsapp: c.whatsapp || null, codigo_acesso: c.codigo_acesso || null, vinculo_nome: c.vinculo_nome || null, criado_por: await uidReal(), ...(c.areas?.length ? { areas: c.areas } : {}) };
         ok(await sb.from("convites").upsert(linha, { onConflict: "email" }));
         // Link de acesso por e-mail. A conta nasce ao clicar; o convite aplica perfil e vínculo nessa hora.
         const { error } = await sb.auth.signInWithOtp({ email: linha.email, options: { shouldCreateUser: true, emailRedirectTo: base(), data: { nome: linha.nome, tipo: linha.tipo === "casa" ? "casa" : "artista", pelo_link: "1" } } });
@@ -743,9 +777,9 @@ const TQConta = (() => {
         // em logs públicos) a pessoa precisa escolher outra: a mensagem traduzida diz "precisa ser diferente".
         if (r.error) ok(r);
         recuperacao = false;
-        ok(await sb.from("perfis").update({ senha_definida: true }).eq("id", await uid()));
+        ok(await sb.from("perfis").update({ senha_definida: true }).eq("id", await uidReal()));
       },
-      async marcarTutorial() { ok(await sb.from("perfis").update({ tutorial_visto_em: new Date().toISOString() }).eq("id", await uid())); },
+      async marcarTutorial() { ok(await sb.from("perfis").update({ tutorial_visto_em: new Date().toISOString() }).eq("id", await uidReal())); },
       async reivindicar() { const { data, error } = await sb.rpc("reivindicar_convite"); return !error && data === true; },
       async avisar(a) {
         const { error } = await sb.from("avisos_cidade").insert({ ...a, consentimento: true });
@@ -754,12 +788,12 @@ const TQConta = (() => {
       },
       async avisos() { return ok(await sb.from("avisos_cidade").select("*").order("criado_em", { ascending: false })); },
       // Documentos da data (contrato) e modelo geral: a equipe cadastra; cada conta só lê os seus e os gerais.
-      async documentos() { return ok(await sb.from("documentos").select("*").order("criado_em", { ascending: false })); },
+      async documentos() { const b = sb.from("documentos").select("*"); return ok(await (ATU ? b.or(`user_id.is.null,user_id.eq.${ATU}`) : b).order("criado_em", { ascending: false })); },
       async criarDocumento(d) { return ok(await sb.from("documentos").insert(d).select().single()); },
       // Contrato automático: a equipe cria; a pessoa preenche, lê e assina pelas funções do banco (schema v7).
       async modelosContrato() { return ok(await sb.from("modelos_contrato").select("*").eq("ativo", true).order("criado_em", { ascending: false })); },
       async salvarModeloContrato(m) { ok(m.id ? await sb.from("modelos_contrato").update({ nome: m.nome, texto: m.texto, ativo: m.ativo ?? true }).eq("id", m.id) : await sb.from("modelos_contrato").insert({ nome: m.nome, texto: m.texto })); },
-      async contratos() { return ok(await sb.from("contratos").select("*").order("criado_em", { ascending: false })); },
+      async contratos() { const b = sb.from("contratos").select("*"); return ok(await (ATU ? b.eq("user_id", ATU) : b).order("criado_em", { ascending: false })); },
       async criarContrato(c) { return ok(await sb.from("contratos").insert(c).select().single()); },
       async cancelarContrato(cid) { ok(await sb.from("contratos").update({ status: "cancelado" }).eq("id", cid)); },
       async contratoSalvarDados(cid, d) { ok(await sb.rpc("contrato_salvar_dados", { cid, d })); },
@@ -813,7 +847,7 @@ const TQConta = (() => {
       async ajustarDiaCampanha(itemId, mud) { ok(await sb.from("campanha_itens").update(mud).eq("id", itemId)); },
       // Materiais com versão vigente e ciência de leitura ("Li e estou ciente"), que fica registrada por versão.
       async hubMateriais() {
-        const u = await uid();
+        const u = await uidReal();
         const [materiais, versoes, minhas, pendentes, todas] = await Promise.all([
           sb.from("materiais").select("*").eq("ativo", true).order("titulo"),
           sb.from("material_versoes").select(TEM_CONTEUDO ? "id,material_id,versao,resumo,url,exige_ciencia,publicada_em,tem_conteudo" : "id,material_id,versao,resumo,url,exige_ciencia,publicada_em").order("publicada_em", { ascending: false }),
@@ -876,7 +910,16 @@ const TQConta = (() => {
       async solicitacoesTodas() { return ok(await sb.from("solicitacoes_ficha").select("*").order("criado_em", { ascending: false }).limit(300)); },
       async responderSolicitacao(sid, aprovar, resposta) { ok(await sb.rpc("responder_solicitacao_ficha", { sid, aprovar, resposta_: resposta || null })); },
       async definirCombinados(cid, c) { ok(await sb.rpc("definir_combinados", { cid, c })); },
-      async propostas() { return ok(await sb.from("propostas_atualizacao").select("*").order("criado_em", { ascending: false }).limit(500)); },
+      async propostas() { const b = sb.from("propostas_atualizacao").select("*"); return ok(await (ATU ? b.eq("alvo_user", ATU) : b).order("criado_em", { ascending: false }).limit(500)); },
+      // ---------- empresário (v42) ----------
+      agirComo(id) { ATU = id || null; },
+      async perfilDe(id) { const ps = await lerPerfis((x) => x.eq("id", id)); if (!ps[0]) throw new Error("Artista não encontrado ou sem permissão."); return ps[0]; },
+      async meusArtistas() { const r = await sb.rpc("meus_artistas"); if (r.error && semV8(r.error)) return []; return ok(r) || []; },
+      async empresariosDoArtista(id) { const r = await sb.rpc("empresarios_do_artista", { uid: id }); return r.error ? [] : r.data || []; },
+      async vinculosEmpresarios() { const r = await sb.from("empresario_artistas").select("empresario_email,artista,criado_em"); if (r.error && semTabela(r.error)) return []; return ok(r); },
+      async ligarEmpresario(email, artista) { ok(await sb.from("empresario_artistas").insert({ empresario_email: String(email).trim().toLowerCase(), artista, criado_por: await uidReal() })); },
+      async desligarEmpresario(email, artista) { ok(await sb.from("empresario_artistas").delete().match({ empresario_email: email, artista })); },
+      async criarArtistaSemEmail({ nome, empresario, vinculo, codigo }) { return ok(await sb.rpc("criar_artista_sem_email", { nome_: nome, empresario: String(empresario).trim().toLowerCase(), vinculo: vinculo || null, codigo: codigo || null })); },
       async criarProposta(n) { return ok(await sb.from("propostas_atualizacao").insert({ alvo_tipo: n.alvo_tipo, alvo_user: n.alvo_user || null, alvo_ref: n.alvo_ref || null, convite_email: n.convite_email || null, campos: n.campos || {}, disponibilidade: n.disponibilidade?.length ? n.disponibilidade : null, motivo: n.motivo || null }).select().single()); },
       async responderProposta(pid, aceitar, ajustes) { return ok(await sb.rpc("responder_proposta", { pid, aceitar, ajustes: ajustes || null })); },
       async definirAreas(conta, areas) { ok(await sb.rpc("definir_areas", { conta, novas: areas })); },
@@ -884,7 +927,7 @@ const TQConta = (() => {
       async atualizarCandidatura(id, mud) { ok(await sb.from("candidaturas_casas").update(mud).eq("id", id)); },
       async autoavaliacao() { const r = await sb.from("autoavaliacao").select("user_id,liberado_em"); if (r.error && /autoavaliacao/.test(r.error.message || "")) return []; return ok(r); },
       async liberarAutoavaliacao(uid, sim) { ok(sim ? await sb.from("autoavaliacao").insert({ user_id: uid }) : await sb.from("autoavaliacao").delete().eq("user_id", uid)); },
-      async semanal() { const r = await sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias,cidade"); return ok(r.error && /cidade/.test(r.error.message || "") ? await sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias") : r); },
+      async semanal() { const f = (b) => (ATU ? b.eq("user_id", ATU) : b); const r = await f(sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias,cidade")); return ok(r.error && /cidade/.test(r.error.message || "") ? await f(sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias")) : r); },
       async salvarSemanal(alvo, dias, cidade = null) {
         const p = await this.sessao(), casa = alvo === "casa", cid = casa ? null : (cidade || null), base = sb.from("disponibilidade_semanal").select("id");
         const atual = ok(await (casa ? base.eq("casa_ref", p.vinculo_nome) : cid ? base.eq("user_id", p.id).eq("cidade", cid) : base.eq("user_id", p.id).is("cidade", null)).maybeSingle());
@@ -892,14 +935,14 @@ const TQConta = (() => {
         ok(atual ? await sb.from("disponibilidade_semanal").update({ dias }).eq("id", atual.id)
           : await sb.from("disponibilidade_semanal").insert(casa ? { casa_ref: p.vinculo_nome, dias } : { user_id: p.id, dias, ...(cid ? { cidade: cid } : {}) }));
       },
-      async dispArtistas() { return ok(await sb.from("disponibilidade_artista").select("user_id,dia,situacao,nota").gte("dia", hojeIso()).order("dia")); },
+      async dispArtistas() { const b = sb.from("disponibilidade_artista").select("user_id,dia,situacao,nota").gte("dia", hojeIso()); return ok(await (ATU ? b.eq("user_id", ATU) : b).order("dia")); },
       // nota: motivo da exceção (feriado, evento privado…); undefined mantém a que já estava.
       async marcarDispArtista(dia, situacao, nota) {
         const u = await uid();
         ok(situacao ? await sb.from("disponibilidade_artista").upsert({ user_id: u, dia, situacao, ...(nota === undefined ? {} : { nota: nota || null }) }) : await sb.from("disponibilidade_artista").delete().match({ user_id: u, dia }));
       },
       async disponibilidade() { return ok(await sb.from("disponibilidade_casa").select("casa_ref,dia,situacao,nota,atualizado_em").order("dia")); },
-      async datasPortal() { return ok(await sb.from("datas_portal").select("*").order("dia")); },
+      async datasPortal() { const r = ok(await sb.from("datas_portal").select("*").order("dia")); return ATU ? (r || []).filter((d) => (d.artistas || []).some((a) => a.user_id === ATU)) : r; },
       async salvarDataPortal(d) {
         const { id: did, ...linha } = d;
         return ok(did ? await sb.from("datas_portal").update(linha).eq("id", did).select().single() : await sb.from("datas_portal").insert(linha).select().single());
@@ -941,6 +984,21 @@ const TQConta = (() => {
     if (!perfil) throw new Error("Sua conta ainda está sendo criada. Tente entrar de novo em 1 minuto.");
     // Convite feito depois que a conta já existia: aplica ao entrar (o banco confere o e-mail confirmado).
     try { if (await api.reivindicar?.()) perfil = (await api.sessao()) || perfil; } catch { /* segue sem o convite */ }
+    // Empresário (v42): escolhe um dos artistas dele e o portal abre como a conta daquele artista (o banco confere o vínculo).
+    S.emp = null; api.agirComo?.(null);
+    if (perfil.tipo === "empresario") {
+      const arts = await api.meusArtistas().catch(() => []);
+      let guardado = null; try { guardado = localStorage.getItem("tq-emp-artista"); } catch { /* sem armazenamento */ }
+      const alvo = arts.find((a) => a.id === (S.empEscolha || guardado)) || (arts.length === 1 ? arts[0] : null);
+      S.emp = { perfil, arts, alvo: alvo?.id || null, alvoNome: alvo ? alvo.vinculo_nome || alvo.nome : null, semEmail: !!alvo?.sem_email };
+      if (!alvo) {
+        S.conta = { perfil, insc: null, casa: null, chk: [], reg: [], docs: [], arqs: {}, contr: [], datasP: [], prop: [] };
+        S.pac = null; S.eq = null; S.sub = {}; S.aba = "emp_artistas"; return;
+      }
+      api.agirComo(alvo.id);
+      const ap = await api.perfilDe(alvo.id);
+      perfil = { ...ap, tipo: "artista", codigo_acesso: alvo.codigo_acesso || null, vinculo_pedido: null, senha_portal: perfil.senha_portal, senha_definida: perfil.senha_definida, tutorial_visto_em: perfil.tutorial_visto_em };
+    }
     // Monta tudo antes de trocar a tela: se uma leitura falhar, a pessoa continua deslogada e vê a mensagem.
     const conta = { perfil, insc: null, casa: null, chk: [], reg: [] };
     if (perfil.tipo === "artista") conta.insc = await api.minhaInscricao();
@@ -959,7 +1017,7 @@ const TQConta = (() => {
     // Equipe e adm sempre abrem o pacote interno, mesmo que a conta tenha vindo de um vínculo antigo de artista/casa.
     // Código colado e ainda não confirmado pela adm também abre as métricas (é o mesmo que entrar pelo código).
     const cod = ["equipe", "adm"].includes(perfil.tipo) ? await api.chaveInterna(perfil.tipo) : perfil.codigo_acesso || perfil.vinculo_pedido;
-    S.pac = null; S.eq = null; S.autoav = undefined; S.cand = undefined; S.hub = null; S.campAbertas = null; S.campForm = null; S.tri = null; S.eqcEd = null; S.triEd = null; S.disp = undefined; S.fichaPedido = false; S.sub = {};   // nada da conta anterior fica na tela
+    S.pac = null; S.eq = null; S.autoav = undefined; S.cand = undefined; S.hub = null; S.campAbertas = null; S.campForm = null; S.tri = null; S.eqcEd = null; S.triEd = null; S.disp = undefined; S.fichaPedido = false; S.sub = {}; S.meusEmp = undefined; S.empLinks = undefined;   // nada da conta anterior fica na tela
     if (cod) {
       // O pacote precisa ser do mesmo tipo da conta (conta rebaixada não continua vendo o painel antigo).
       try { const pac = await abrirPacote(cod); if (S.conta?.perfil.id === perfil.id && pac.perfil === perfil.tipo) S.pac = pac; }
@@ -981,7 +1039,7 @@ const TQConta = (() => {
   }
   async function recarregar() { const p = await api.sessao(); if (p) { const aba = S.aba; await carregar(p); if (abas().some(([k]) => k === aba)) S.aba = aba; } render(); }
 
-  const ROTULO = { artista: "Artista", casa: "Casa", equipe: "Equipe", adm: "Administração" };
+  const ROTULO = { artista: "Artista", casa: "Casa", equipe: "Equipe", adm: "Administração", empresario: "Empresário" };
   // ---------- portal da casa: quatro áreas ----------
   // Ficha da Casa (dados cadastrais e equipe), Operações (como fazer), Datas (disponibilidade e datas confirmadas) e
   // Marketing (campanhas). Cada informação tem uma tela dona (docs/INFORMATION_OWNERSHIP.md); as outras só apontam para ela.
@@ -1084,7 +1142,7 @@ const TQConta = (() => {
   const GRUPOS_EQ = {
     g_hoje: ["Início", [["inicio", "Comece por aqui"], ["hoje", "Para você"], ["acompanhamento", "Acompanhamento"], ["feito", "Seu histórico"], ["evolucao", "Sua evolução"], ["geral", "A rede"], ["painel", "Painel da operação"], ["funil", "Funil de eventos"], ["operacao", "Operação"]]],
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
-    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["fichas_artistas", "Fichas dos artistas"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
+    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
     g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["demanda", "Demanda"]]],
@@ -1102,7 +1160,7 @@ const TQConta = (() => {
   function subsDoGrupo(g) {
     const pac = S.pac ? PERFIS[S.pac.perfil].abas.map(([k]) => k) : [];
     // "Comece por aqui" é da administração e da equipe sem área; "Para você", de quem tem área (Gui, Isa, Bruno). "Seu histórico", de todos.
-    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "preocupacao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
+    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (k !== "empresarios" || temArea("agenda")) && (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "preocupacao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
       && (g !== "g_campanhas" || k !== "candidatas" || ((S.conta?.perfil.areas || []).includes("marketing") && !(S.conta?.perfil.areas || []).includes("operacoes") && S.conta?.perfil.tipo !== "adm")) && (k !== "inicio" || !comAreas()) && (k !== "hoje" || comAreas()) && (!["desempenho", "piloto"].includes(k) || S.conta?.perfil.tipo === "adm") && (k !== "evolucao" || (S.conta?.perfil.tipo === "equipe" && (carregarAutoav(), autoavLiberada(S.conta.perfil.id)))));
   }
   function telaGrupo(g) {
@@ -1121,7 +1179,7 @@ const TQConta = (() => {
   // Funções da conta na equipe da casa; null = dono da casa (ou conta que não é de casa).
   const funcoesDe = () => (S.conta?.perfil.tipo === "casa" && S.conta.perfil.funcoes?.length ? S.conta.perfil.funcoes : null);
   const nomesFuncoes = (fs) => (fs || []).map((f) => TQEquipe.NOME[f] || f).join(" · ");
-  const roteiroConta = () => (funcoesDe() ? "casa_equipe" : comAreas() ? "eq_areas" : S.conta.perfil.tipo);
+  const roteiroConta = () => (funcoesDe() ? "casa_equipe" : comAreas() ? "eq_areas" : S.emp ? "artista" : S.conta.perfil.tipo);
   const lerChecklist = () => (S.conta.perfil.tipo === "casa" ? api.checklistCasa() : api.meuChecklist());
   // Áreas da equipe do Tranquilo (banco v22, pedido da Marina, 17/11/2026). Administração vê tudo; equipe sem área marcada
   // também (como antes). Com área marcada, só as abas e os botões da área ficam visíveis.
@@ -1138,9 +1196,10 @@ const TQConta = (() => {
   const soArea = (a) => `<span class="muted" style="font-size:13px;align-self:center">Esta decisão é da área de ${esc(nomesAreas([a]))}.</span>`;
   function abas() {
     const t = S.conta.perfil.tipo, doPac = S.pac ? PERFIS[S.pac.perfil].abas : [];
+    if (S.emp && !S.emp.alvo) return [["emp_artistas", "Seus artistas"], ["duvidas", "Dúvidas"], ["conta", "Conta"]];
     // Dúvidas frequentes valem para quem tem conta mesmo sem código vinculado (o pacote já traz a aba).
     const duv = doPac.some(([k]) => k === "duvidas") ? [] : [["duvidas", "Dúvidas frequentes"]];
-    if (t === "artista") return [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]];
+    if (t === "artista") { const l = [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]]; return S.emp ? [l[0], ["emp_artistas", "Seus artistas"], ...l.slice(1)] : l; }
     // Portal da casa (alinhamento com o Gui, 11/2026): só quatro áreas no menu. As telas de antes viram partes delas.
     if (t === "casa") return [...AREAS_CASA.filter(([a]) => subsDaArea(a).length), ["duvidas", "Dúvidas"], ["conta", "Conta"]];
     const base = [["inicio", "Comece por aqui"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
@@ -1158,7 +1217,7 @@ const TQConta = (() => {
     const visivel = base.filter(([k]) => (!precisa[k] || precisa[k].some(temArea)) && (!soAdm.has(k) || !comAreas()));
     return [...visivel, ...doPac.filter(([k]) => !visivel.some(([x]) => x === k)), ["conta", "Conta"]];
   }
-  const rotuloQuem = () => `${ROTULO[S.conta.perfil.tipo]} · ${S.conta.perfil.vinculo_nome || S.conta.perfil.nome || S.conta.perfil.email}`;
+  const rotuloQuem = () => (S.emp ? `Empresário · ${S.emp.alvoNome || S.emp.perfil.nome || S.emp.perfil.email}` : `${ROTULO[S.conta.perfil.tipo]} · ${S.conta.perfil.vinculo_nome || S.conta.perfil.nome || S.conta.perfil.email}`);
 
   // ---------- formulários ----------
   const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -2483,12 +2542,57 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       ${sols.length ? `<details style="margin-top:14px"><summary>Pedidos de atualização (${sols.length})</summary><ul class="passos">${sols.map((x) => `<li><b>${dt(x.criado_em.slice(0, 10))}</b> · ${esc({ pendente: "com a Central", aprovada: "aprovado", recusada: "recusado", cancelada: "cancelado" }[x.status])} · ${esc(Object.keys(x.proposto).map(rotulo).join(", "))}${x.resposta ? `<br><span class="muted" style="font-size:13px">Resposta: ${esc(x.resposta)}</span>` : ""}</li>`).join("")}</ul></details>` : ""}
       <p class="muted" style="font-size:13px;margin-top:14px">Esta Ficha resume as condições da sua unidade. Em qualquer diferença, vale o contrato assinado.</p>`;
     },
+    // ---------- empresário (v42) ----------
+    emp_artistas() {
+      const E = S.emp; if (!E) return vazio("Esta área é do empresário");
+      const cartao = (a) => `<div class="card emp-art${a.id === E.alvo ? " on" : ""}"><div><b>${esc(a.vinculo_nome || a.nome)}</b>
+        <p class="muted" style="margin:4px 0 0;font-size:13px">${a.sem_email ? "Sem e-mail próprio: você cuida da conta e assina por ele." : "Tem login próprio: vocês dois veem tudo; o contrato ele assina na conta dele."}</p></div>
+        ${a.id === E.alvo ? '<span class="badge b-good">aberto agora</span>' : `<button class="btn pri" data-emp-art="${esc(a.id)}">Abrir</button>`}</div>`;
+      return `<div class="tag">Empresário</div><h1>Seus artistas</h1>
+      <p class="sub">Escolha o artista para ver as datas, a ficha, a disponibilidade, os contratos (com valores) e a divulgação dele. É o mesmo que o artista vê.</p>
+      ${E.arts.length ? `<div class="emp-lista">${E.arts.map(cartao).join("")}</div>` : vazio("Nenhum artista ligado à sua conta ainda", "A Isa, da Agenda do Tranquilo, liga os seus artistas à sua conta. Fale com ela pelo WhatsApp se algum estiver faltando.", "", "artistas")}
+      <p class="muted" style="font-size:13px;margin-top:16px">Falta algum artista ou tem um que não é mais seu? Quem liga e desliga é a Agenda do Tranquilo.</p>`;
+    },
+    empresarios() {
+      if (!temArea("agenda")) return vazio("Esta parte é da Agenda");
+      if (S.empLinks === undefined) { if (!S.empCarregando) { S.empCarregando = true; Promise.all([api.vinculosEmpresarios().catch(() => null), S.eq ? null : carregarEquipe()]).then(([l]) => { S.empLinks = l; }).finally(() => { S.empCarregando = false; render(); }); } return carregando("os empresários"); }
+      if (S.empLinks === null) return faltaSchema("Empresários");
+      if (!S.eq) { carregarEquipe().then(render); return carregando("os artistas"); }
+      const perfis = S.eq.perfis || [], conv = (S.eq.conv || []).filter((c) => c.tipo === "empresario");
+      const nomeArt = (id) => { const p = perfis.find((x) => x.id === id); return p ? p.vinculo_nome || p.nome || "artista" : "artista"; };
+      const semEmail = (id) => /@sem-email\.tranquilo\.invalid$/.test(perfis.find((x) => x.id === id)?.email || "");
+      const emails = [...new Set([...conv.map((c) => c.email), ...S.empLinks.map((l) => l.empresario_email)])].sort();
+      const situacao = (e) => { const temConta = perfis.some((p) => p.email === e && p.tipo === "empresario"), c = conv.find((x) => x.email === e);
+        return temConta ? '<span class="badge b-good">com acesso</span>' : c ? '<span class="badge b-warn">convite enviado</span>' : '<span class="badge">sem convite</span>'; };
+      const nomeEmp = (e) => perfis.find((p) => p.email === e)?.nome || conv.find((c) => c.email === e)?.nome || "";
+      const artistasCom = perfis.filter((p) => p.tipo === "artista" && !semEmail(p.id)).sort((a, b) => String(a.vinculo_nome || a.nome).localeCompare(String(b.vinculo_nome || b.nome), "pt-BR"));
+      const bloco = (e) => { const ls = S.empLinks.filter((l) => l.empresario_email === e);
+        return `<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(nomeEmp(e) || e)}</b> ${situacao(e)}</div><p class="muted" style="margin:2px 0 8px;font-size:13px">${esc(e)}</p>
+        ${ls.length ? `<ul class="emp-arts">${ls.map((l) => `<li><span>${esc(nomeArt(l.artista))}${semEmail(l.artista) ? ' <span class="badge">sem e-mail</span>' : ""}</span><button class="btn sm" data-emp-desligar="${esc(e)}|${esc(l.artista)}">Desligar</button></li>`).join("")}</ul>` : '<p class="muted" style="font-size:13px">Nenhum artista ligado ainda.</p>'}</div>`; };
+      return `<div class="tag">Artistas</div><h1>Empresários</h1>
+      <p class="sub">Um empresário pode cuidar de vários artistas. Ele vê o mesmo que cada artista: ficha, datas, disponibilidade, contratos com valores e divulgação. O artista não remove o empresário; quem liga e desliga é a Agenda.</p>
+      <div class="card" id="empForm"><h3 style="margin-top:0">Ligar um artista a um empresário</h3>
+        <div class="fgrid"><label class="fcampo"><b>E-mail do empresário</b><input id="empEmail" type="email" maxlength="160" list="empEmails" placeholder="nome@empresa.com"><datalist id="empEmails">${emails.map((e) => `<option value="${esc(e)}">`).join("")}</datalist></label>
+        <label class="fcampo"><b>Nome do empresário</b><input id="empNome" maxlength="120" placeholder="para o convite"></label></div>
+        <div class="fgrid"><label class="fcampo"><b>Artista que já tem conta</b><select id="empArt"><option value="">Escolha…</option>${artistasCom.map((p) => `<option value="${esc(p.id)}">${esc(p.vinculo_nome || p.nome || p.email)}</option>`).join("")}</select></label>
+        <label class="fcampo"><b>Ou: artista sem e-mail próprio</b><input id="empNovoArt" maxlength="120" placeholder="nome do artista, como está no Notion"></label></div>
+        <p class="muted" style="font-size:12px;margin:4px 0 8px">Artista sem e-mail: o portal cria a conta dele sem login, e o empresário cuida dela (inclusive assina o contrato por ele).</p>
+        <div class="barra-acoes"><button class="btn pri" id="empLigar">Ligar e convidar o empresário</button></div></div>
+      <h2>Empresários (${emails.length})</h2>
+      ${emails.length ? emails.map(bloco).join("") : vazio("Nenhum empresário ainda", "Ligue o primeiro artista acima: o empresário recebe o convite por e-mail.", "", "artistas")}`;
+    },
     conta() {
-      const p = S.conta.perfil;
-      const podeVincular = !p.codigo_acesso && !p.vinculo_pedido && !S.pac;
+      const empresarioLinha = () => {
+        if (S.emp) return `<dt>Artistas</dt><dd>${S.emp.arts.length ? S.emp.arts.map((a) => esc(a.vinculo_nome || a.nome)).join(" · ") : "nenhum ainda"}</dd>`;
+        if (S.conta.perfil.tipo !== "artista") return "";
+        if (S.meusEmp === undefined) { S.meusEmp = null; api.empresariosDoArtista?.(S.conta.perfil.id).then((r) => { S.meusEmp = r || []; if (S.aba === "conta") render(); }, () => { S.meusEmp = []; }); return ""; }
+        return S.meusEmp?.length ? `<dt>Seu empresário</dt><dd>${S.meusEmp.map((e) => esc(e.nome || e.email)).join(" · ")} <span class="muted">· vê a sua agenda, ficha e contratos. Para mudar, fale com a Agenda do Tranquilo.</span></dd>` : "";
+      };
+      const p = S.emp?.perfil || S.conta.perfil;
+      const podeVincular = !S.emp && !p.codigo_acesso && !p.vinculo_pedido && !S.pac;
       return `<div class="tag">Conta</div><h1>${esc(p.nome || p.email)}</h1>
       <div class="card"><dl class="kv"><dt>E-mail</dt><dd>${esc(p.email)}</dd><dt>Perfil</dt><dd>${ROTULO[p.tipo]}${funcoesDe() ? ` · ${esc(nomesFuncoes(funcoesDe()))}` : ""}</dd><dt>Vínculo na rede</dt><dd>${p.vinculo_nome ? `${esc(p.vinculo_nome)} <span class="badge b-good">métricas liberadas</span>` : p.vinculo_pedido_nome ? `${esc(p.vinculo_pedido_nome)} <span class="badge b-warn">aguardando a equipe confirmar</span> <span class="muted" style="font-size:13px">as métricas já aparecem enquanto isso</span>` : `<span class="muted">ainda sem vínculo</span>`}</dd>
-      ${!REAL ? `<dt>Modo</dt><dd><span class="badge b-warn">demonstração</span> os dados ficam só neste navegador</dd>` : ""}</dl></div>
+      ${!REAL ? `<dt>Modo</dt><dd><span class="badge b-warn">demonstração</span> os dados ficam só neste navegador</dd>` : ""}${empresarioLinha()}</dl></div>
       ${podeVincular ? `<h2>Tenho um código de acesso</h2><p class="sub">Se a equipe já te mandou um código (aquele XXXX-XXXX-XXXX), cole aqui para ligar esta conta ao seu histórico e às métricas da rede. Basta fazer isso uma vez.${["equipe", "adm"].includes(p.tipo) ? " Para a equipe e a administração, use o código interno de vocês." : ""}</p><div class="card login"><input id="vcod" placeholder="XXXX-XXXX-XXXX" autocomplete="off"><div class="err" role="status" aria-live="polite" id="verr"></div>${comExplica(`<button class="btn pri" id="vok">Ligar a conta ao meu histórico</button>`, "Basta uma vez. Depois disso o seu histórico e as métricas aparecem aqui.")}</div>` : ""}
       <div class="barra-acoes" style="margin-top:20px">${comExplica(`<button class="btn" data-mudar-senha>Mudar a senha</button>`, "Você escolhe a nova aqui mesmo. Vale no próximo acesso.")}${comExplica(`<button class="btn" data-rever-tutorial>Ver o tutorial de novo</button>`, "Mostra de novo o passo a passo desta área. Não muda nada.")}${comExplica(`<button class="btn ghost" id="sairConta">Sair da conta</button>`, "Para entrar de novo, use o seu e-mail e senha.")}</div>`;
     },
@@ -5774,6 +5878,29 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const ler = t.closest("[data-ler]"); if (ler) { ev.preventDefault(); abrirLeitor({ slug: ler.dataset.ler }); return; }
     const man = t.closest("[data-manual]"); if (man) { ev.preventDefault(); abrirLeitor({ manual: man.dataset.manual }); return; }
     if (t.closest("[data-ler-voltar]")) { fecharLeitor(); return; }
+    // Empresário (v42): escolher o artista, trocar, e a Agenda ligando e desligando artistas.
+    const ea = t.closest("[data-emp-art]");
+    if (ea && S.emp) { S.empEscolha = ea.dataset.empArt; try { localStorage.setItem("tq-emp-artista", S.empEscolha); } catch { /* sem armazenamento */ }
+      await acao(ea, async () => { await carregar(S.emp.perfil); render(); scrollTo(0, 0); }, { ok: "Pronto.", espera: "Abrindo…" }); return; }
+    if (t.closest("[data-emp-trocar]")) { S.aba = "emp_artistas"; render(); scrollTo(0, 0); return; }
+    const ed = t.closest("[data-emp-desligar]");
+    if (ed) { const [e, a] = ed.dataset.empDesligar.split("|"); await acao(ed, async () => { await api.desligarEmpresario(e, a); S.empLinks = await api.vinculosEmpresarios(); render(); }, { ok: "Desligado.", espera: "Desligando…" }); return; }
+    const el = t.closest("#empLigar");
+    if (el) {
+      const email = ($("#empEmail")?.value || "").trim().toLowerCase(), nome = ($("#empNome")?.value || "").trim(), art = $("#empArt")?.value || "", novo = ($("#empNovoArt")?.value || "").replace(/\s+/g, " ").trim();
+      await acao(el, async () => {
+        if (!EMAIL_OK.test(email)) throw new Error("Escreva o e-mail do empresário.");
+        if (!art && !novo) throw new Error("Escolha um artista que já tem conta ou escreva o nome do artista sem e-mail.");
+        if (art && novo) throw new Error("Escolha só um: o artista com conta ou o artista sem e-mail.");
+        if ((S.eq?.perfis || []).some((p) => p.email === email && ["equipe", "adm"].includes(p.tipo))) throw new Error("Este e-mail é de alguém da equipe do Tranquilo.");
+        if (art) await api.ligarEmpresario(email, art); else await api.criarArtistaSemEmail({ nome: novo, empresario: email, vinculo: novo });
+        const temConta = (S.eq?.perfis || []).some((p) => p.email === email && p.tipo === "empresario"), jaConv = (S.eq?.conv || []).some((c) => c.email === email && c.tipo === "empresario");
+        const env = temConta || jaConv ? null : await api.convidar({ email, tipo: "empresario", nome: nome || "" }).catch((e) => ({ enviado: false, erro: traduz(e.message || "") }));
+        S.empLinks = await api.vinculosEmpresarios(); S.eq = null; await carregarEquipe(); render();
+        return env;
+      }, { ok: (env) => (!env ? "Ligado. O empresário já vê o artista." : env.enviado ? "Ligado. O empresário recebeu o convite por e-mail." : env.demo ? "Ligado. (Demonstração: o convite não sai por e-mail.)" : "Ligado, mas o e-mail do convite não saiu: " + (env.erro || "tente de novo em Convidar.")), espera: "Ligando…" });
+      return;
+    }
     const sb = t.closest("[data-sub]"); if (sb) { await salvarPendente(); const [a, k] = sb.dataset.sub.split("|"); (S.sub ||= {})[a] = k; S.aba = a; render(); scrollTo(0, 0); return; }
     const ab = t.closest("[data-abrir]"); if (ab) { ev.preventDefault(); abrirItem(ab.dataset.abrir); return; }
     // Modelo de cada papel: "como fazer" no Método, filtro do acompanhamento, atualizar e escalar um SOS para a adm.
@@ -6455,5 +6582,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       <dt>Contratos</dt><dd>${cts.length ? cts.map((x) => `<button class="btn sm" data-abrir="ct:${x.id}" onclick="dlg.close()">${esc(x.titulo)} · ${situacaoCt(x).rotulo}</button>`).join(" ") : '<span class="muted">nenhum contrato no portal</span>'}</dd>
       ${e.portal ? `<dt>Origem</dt><dd>Data criada no portal</dd>` : `<dt>Origem</dt><dd>Notion</dd>`}</dl>`;
   }
-  return { eventoPorId, detalheEventoEquipe, vinculoBase, bloqueio, telaTravada, telaSenha, roteiroConta: () => roteiroConta(), get REAL() { return REAL; }, get FORA() { return FORA; }, avisoConta, iniciar, abas, areaDe, noMenu, subsDoGrupo, rotuloQuem, telas: TELAS, leitor: () => (S.lendo ? leitor() : null), formEntrada, sairDeTudo, formAviso, tutorialPublico, abrirTutorial, salvarPendente: () => { if (S.tauto) salvarPendente(); } };
+  // Faixa no topo enquanto o empresário está na conta de um artista dele.
+  const faixaEmpresario = () => (S.conta && S.emp?.alvo && S.aba !== "emp_artistas" ? `<div class="emp-faixa"><span>Você está cuidando de <b>${esc(S.emp.alvoNome || "")}</b>${S.emp.semEmail ? " · sem e-mail próprio" : ""}</span>${S.emp.arts.length > 1 ? '<button class="btn sm" data-emp-trocar>Trocar de artista</button>' : ""}</div>` : "");
+  return { faixaEmpresario, eventoPorId, detalheEventoEquipe, vinculoBase, bloqueio, telaTravada, telaSenha, roteiroConta: () => roteiroConta(), get REAL() { return REAL; }, get FORA() { return FORA; }, avisoConta, iniciar, abas, areaDe, noMenu, subsDoGrupo, rotuloQuem, telas: TELAS, leitor: () => (S.lendo ? leitor() : null), formEntrada, sairDeTudo, formAviso, tutorialPublico, abrirTutorial, salvarPendente: () => { if (S.tauto) salvarPendente(); } };
 })();

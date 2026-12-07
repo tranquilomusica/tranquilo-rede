@@ -166,6 +166,14 @@ hr{border:0;border-top:1px solid var(--line);margin:20px 0}
 .kpi .d{font-size:12.5px;color:var(--ink-4);margin-top:3px;padding-left:15px}
 .kpi.zero .v{color:var(--ink-4)}
 
+/* empresário (v42) */
+.emp-faixa{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px;margin:0 0 16px;border:1px solid var(--line-2);border-radius:var(--radius);background:var(--violet-soft);font-size:14px}
+.emp-lista{display:grid;gap:10px}
+.emp-art{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0}
+.emp-art > div{min-width:0;flex:1 1 220px}
+.emp-art.on{border-color:var(--violet)}
+.emp-arts{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.emp-arts li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 /* estado vazio */
 .vazio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:44px 24px;border:1px dashed var(--line-2);border-radius:var(--radius);background:linear-gradient(180deg,rgba(137,146,255,.04),transparent)}
 .vazio .ic{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:var(--violet-soft);color:var(--violet)}
@@ -1849,7 +1857,7 @@ function render() {
   $("#topTit").textContent = (abas.find(([k]) => k === S.aba) || [])[1] || "";
   // Documento aberto dentro da página (Guia, manuais, documentos do marketing): some ao trocar de aba ou de parte.
   if (S.lendo && (S.lendo.aba !== S.aba || S.lendo.sub !== S.sub?.[S.aba])) S.lendo = null;
-  $("#app").innerHTML = (S.conta && TQConta.telaSenha?.()) || (S.lendo && TQConta.leitor()) || TQConta.telaTravada?.(S.aba) || (TQConta.telas[S.aba] || TELAS[S.aba])();
+  $("#app").innerHTML = (S.conta && TQConta.telaSenha?.()) || (S.lendo && TQConta.leitor()) || TQConta.telaTravada?.(S.aba) || ((TQConta.faixaEmpresario?.() || "") + (TQConta.telas[S.aba] || TELAS[S.aba])());
   marcarTestes();
   tornarClicaveis();
   ligar();

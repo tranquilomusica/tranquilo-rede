@@ -3495,7 +3495,8 @@ language plpgsql security definer set search_path = public as $$
 declare p propostas_atualizacao; c jsonb; disp jsonb; k text; v jsonb; it jsonb; ds smallint[]; cid text; ref text; ajustou boolean := false; aviso text;
 begin
   select * into p from propostas_atualizacao where id = pid for update;
-  if not found or p.alvo_user is null or not (p.alvo_user = auth.uid() or eh_adm()) then raise exception 'Proposta não encontrada.' using errcode = '42501'; end if;
+  -- v42: o empresário responde pelo artista que representa.
+  if not found or p.alvo_user is null or not (represento(p.alvo_user) or eh_adm()) then raise exception 'Proposta não encontrada.' using errcode = '42501'; end if;
   if p.status <> 'pendente' then raise exception 'Esta proposta já foi respondida.' using errcode = '22023'; end if;
   if not coalesce(aceitar, false) then
     update propostas_atualizacao set status = 'recusada', respondido_em = now() where id = pid returning * into p;
@@ -4016,3 +4017,284 @@ begin
 end $$;
 
 -- v41 aplicado sozinho pelo workflow "Aplicar schema" a cada mudança deste arquivo na main (testes → homolog → produção).
+
+-- =====================================================================
+-- v42: conta de empresário (Isa e Marina, 07/12/2026). Idempotente.
+-- · A Agenda (ou a adm) convida o empresário por e-mail e liga a ele um ou vários artistas. O vínculo é pelo e-mail,
+--   então pode ser feito antes de o empresário criar a conta. Só a Agenda e a adm ligam e desligam: o artista vê quem
+--   é o empresário dele, mas não o remove (decisão da Isa).
+-- · O empresário vê e edita, de cada artista dele, o mesmo que o artista: ficha (inclusive dados de contrato e banco),
+--   disponibilidade, passos de cada data, contratos com valores e materiais. Não vê nada de outros artistas.
+-- · Artista sem e-mail próprio (a Isa fala com o empresário): a Agenda cria a conta do artista sem login, ligada ao
+--   empresário. Ninguém entra nessa conta; o empresário cuida dela.
+-- · Assinatura do contrato: quem tem login próprio assina o próprio contrato; o empresário assina pelo artista sem
+--   e-mail. Se a Isa decidir que o empresário assina por todos, a adm grava config_interna empresario_assina = 'todos'.
+--   O contrato guarda quem assinou (assinado_por).
+-- O tipo novo é comparado como texto (tipo::text = 'empresario'): o valor novo do enum não pode ser usado na mesma
+-- transação em que é criado.
+-- =====================================================================
+alter type tipo_perfil add value if not exists 'empresario';
+
+create table if not exists empresario_artistas (
+  empresario_email text not null check (empresario_email = lower(btrim(empresario_email)) and empresario_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  artista uuid not null references perfis (id) on delete cascade,
+  criado_por uuid references perfis (id) on delete set null default auth.uid(),
+  criado_em timestamptz not null default now(),
+  primary key (empresario_email, artista)
+);
+alter table empresario_artistas enable row level security;
+revoke all on empresario_artistas from anon;
+grant select, insert, delete on empresario_artistas to authenticated;
+
+-- Artistas que a conta logada representa (vazio para quem não é empresário com e-mail confirmado).
+create or replace function meus_representados() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select ea.artista from empresario_artistas ea
+  join perfis p on p.id = auth.uid() and p.tipo::text = 'empresario' and lower(p.email) = ea.empresario_email
+  join auth.users u on u.id = p.id and u.email_confirmed_at is not null
+$$;
+-- A própria conta ou um artista que ela representa.
+create or replace function represento(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select uid is not null and (uid = auth.uid() or exists (select 1 from meus_representados() r where r = uid))
+$$;
+-- Idem, só quando a conta alvo é de artista (para criar ficha, disponibilidade etc. em nome dele).
+create or replace function represento_artista(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select represento(uid) and exists (select 1 from perfis where id = uid and tipo = 'artista')
+$$;
+revoke all on function meus_representados(), represento(uuid), represento_artista(uuid) from public, anon;
+grant execute on function meus_representados(), represento(uuid), represento_artista(uuid) to authenticated;
+
+drop policy if exists ea_ler on empresario_artistas;
+create policy ea_ler on empresario_artistas for select using (
+  area_ok('agenda') or artista = auth.uid() or artista in (select meus_representados()));
+drop policy if exists ea_criar on empresario_artistas;
+create policy ea_criar on empresario_artistas for insert with check (
+  area_ok('agenda') and criado_por = auth.uid() and exists (select 1 from perfis p where p.id = artista and p.tipo = 'artista'));
+drop policy if exists ea_apagar on empresario_artistas;
+create policy ea_apagar on empresario_artistas for delete using (area_ok('agenda'));
+drop trigger if exists trg_auditoria on empresario_artistas;
+create trigger trg_auditoria after insert or update or delete on empresario_artistas for each row execute function registrar_auditoria();
+
+-- Quem é o empresário (nome e e-mail) de um artista: para a tela do artista e da Agenda.
+create or replace function empresarios_do_artista(uid uuid) returns table (email text, nome text, tem_conta boolean)
+language sql stable security definer set search_path = public as $$
+  select ea.empresario_email, coalesce(nullif(p.nome, ''), c.nome, ''), p.id is not null
+  from empresario_artistas ea
+  left join perfis p on lower(p.email) = ea.empresario_email and p.tipo::text = 'empresario'
+  left join convites c on c.email = ea.empresario_email
+  where ea.artista = uid and (represento(uid) or area_ok('agenda'))
+$$;
+-- Os artistas do empresário logado, com o código do pacote de métricas de cada um (para a agenda do Notion).
+create or replace function meus_artistas() returns table (id uuid, nome text, vinculo_nome text, codigo_acesso text, sem_email boolean)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nome, p.vinculo_nome, p.codigo_acesso, p.email like '%@sem-email.tranquilo.invalid'
+  from perfis p where p.id in (select meus_representados()) order by lower(coalesce(nullif(p.vinculo_nome, ''), p.nome))
+$$;
+revoke all on function empresarios_do_artista(uuid), meus_artistas() from public, anon;
+grant execute on function empresarios_do_artista(uuid), meus_artistas() to authenticated;
+
+-- Convite de empresário: só a Agenda e a adm. O convite só vale com a caixa de e-mail provada (como o da equipe).
+drop policy if exists conv_criar on convites;
+create policy conv_criar on convites for insert with check (
+  criado_por = auth.uid() and (eh_adm() or (eh_equipe() and (tipo in ('artista', 'casa') or (tipo::text = 'empresario' and area_ok('agenda')))
+    and not exists (select 1 from perfis p where p.email = convites.email and p.tipo in ('equipe', 'adm'))))
+);
+drop policy if exists conv_editar on convites;
+create policy conv_editar on convites for update
+  using (eh_adm() or (eh_equipe() and (tipo in ('artista', 'casa') or (tipo::text = 'empresario' and area_ok('agenda'))) and aceito_em is null))
+  with check (eh_adm() or (eh_equipe() and (tipo in ('artista', 'casa') or (tipo::text = 'empresario' and area_ok('agenda'))) and aceito_em is null
+    and not exists (select 1 from perfis p where p.email = convites.email and p.tipo in ('equipe', 'adm'))));
+drop policy if exists conv_apagar on convites;
+create policy conv_apagar on convites for delete using (eh_adm() or (eh_equipe() and (tipo in ('artista', 'casa') or (tipo::text = 'empresario' and area_ok('agenda'))) and aceito_em is null));
+
+create or replace function aplicar_convite_interno(uid uuid, mail text, caixa_provada boolean) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare c convites; atual perfis; do_adm boolean;
+begin
+  select * into c from convites where email = lower(mail) and aceito_em is null;
+  if not found then return false; end if;
+  -- v42: o convite de empresário dá acesso a dados de outras contas: só vale com a caixa de e-mail provada.
+  if (c.tipo in ('equipe', 'adm') or c.tipo::text = 'empresario') and not caixa_provada then return false; end if;  -- convite continua pendente
+  select * into atual from perfis where id = uid;
+  do_adm := exists (select 1 from perfis where id = c.criado_por and tipo = 'adm');
+  -- Convite de artista ou casa nunca rebaixa conta da equipe ou da administração (nem convite feito pela própria adm).
+  if atual.tipo in ('equipe', 'adm') and c.tipo not in ('equipe', 'adm') then
+    update convites set aceito_em = now() where email = c.email;
+    return false;
+  end if;
+  if not do_adm and (atual.tipo in ('equipe', 'adm') or atual.codigo_acesso is not null
+      or (atual.tipo is distinct from c.tipo and (exists (select 1 from inscricoes_artistas where user_id = uid)
+                                                  or exists (select 1 from cadastros_casas where user_id = uid)))) then
+    update convites set aceito_em = now() where email = c.email;
+    return false;
+  end if;
+  update perfis p set
+    tipo = c.tipo,
+    nome = case when coalesce(p.nome, '') = '' then c.nome else p.nome end,
+    whatsapp = coalesce(p.whatsapp, c.whatsapp),
+    codigo_acesso = case when c.tipo in ('equipe', 'adm') or c.tipo::text = 'empresario' then null else coalesce(c.codigo_acesso, p.codigo_acesso) end,
+    vinculo_nome = case when c.tipo in ('equipe', 'adm') or c.tipo::text = 'empresario' then null else coalesce(c.vinculo_nome, p.vinculo_nome) end,
+    funcoes = case when c.tipo = 'casa' then c.funcoes else null end
+  where p.id = uid;
+  update convites set aceito_em = now() where email = c.email;
+  return true;
+end $$;
+revoke all on function aplicar_convite_interno(uuid, text, boolean) from public, anon, authenticated;
+
+-- Artista sem e-mail próprio: a Agenda cria a conta (sem login possível) já ligada ao empresário.
+create or replace function criar_artista_sem_email(nome_ text, empresario text, vinculo text default null, codigo text default null) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare novo uuid := gen_random_uuid(); mail text;
+begin
+  if not area_ok('agenda') then raise exception 'Criar artista para um empresário é da área de Agenda (ou da administração).' using errcode = '42501'; end if;
+  nome_ := btrim(regexp_replace(coalesce(nome_, ''), '\s+', ' ', 'g'));
+  if length(nome_) < 2 or length(nome_) > 120 then raise exception 'Escreva o nome do artista.'; end if;
+  empresario := lower(btrim(coalesce(empresario, '')));
+  if empresario !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'E-mail do empresário inválido.'; end if;
+  if exists (select 1 from perfis p where lower(p.email) = empresario and p.tipo::text <> 'empresario') then
+    raise exception 'Este e-mail já é de outra conta da rede (não de empresário).';
+  end if;
+  if codigo is not null and codigo !~ '^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$' then raise exception 'Código de acesso inválido.'; end if;
+  mail := 'artista-' || replace(novo::text, '-', '') || '@sem-email.tranquilo.invalid';
+  if exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'instance_id') then
+    execute 'insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+        created_at, updated_at, confirmation_token, recovery_token, email_change_token_new, email_change)
+      values ($1, ''00000000-0000-0000-0000-000000000000'', ''authenticated'', ''authenticated'', $2, '''', now(),
+        ''{"provider":"email","providers":["email"]}''::jsonb, $3, now(), now(), '''', '''', '''', '''')'
+      using novo, mail, jsonb_build_object('tipo', 'artista', 'nome', nome_, 'sem_email', true);
+  else
+    insert into auth.users (id, email, raw_user_meta_data, encrypted_password, email_confirmed_at)
+    values (novo, mail, jsonb_build_object('tipo', 'artista', 'nome', nome_, 'sem_email', true), '', now());
+  end if;
+  update perfis set tipo = 'artista', nome = nome_, vinculo_nome = coalesce(nullif(btrim(vinculo), ''), nome_), codigo_acesso = codigo where id = novo;
+  insert into empresario_artistas (empresario_email, artista, criado_por) values (empresario, novo, auth.uid());
+  return novo;
+end $$;
+revoke all on function criar_artista_sem_email(text, text, text, text) from public, anon;
+grant execute on function criar_artista_sem_email(text, text, text, text) to authenticated;
+
+-- O empresário lê e edita o que é do artista que ele representa (mesmas regras do artista).
+drop policy if exists perfil_ler on perfis;
+create policy perfil_ler on perfis for select using (id = auth.uid() or eh_equipe() or id in (select meus_representados()));
+drop policy if exists perfil_editar on perfis;
+create policy perfil_editar on perfis for update using (represento(id) or eh_adm());
+drop policy if exists insc_ler on inscricoes_artistas;
+create policy insc_ler on inscricoes_artistas for select using (represento(user_id) or eh_equipe());
+drop policy if exists insc_criar on inscricoes_artistas;
+create policy insc_criar on inscricoes_artistas for insert with check (represento_artista(user_id));
+drop policy if exists insc_editar on inscricoes_artistas;
+create policy insc_editar on inscricoes_artistas for update using (represento(user_id) or eh_equipe());
+drop policy if exists chk_ler on checklist;
+create policy chk_ler on checklist for select using (represento(user_id) or eh_equipe());
+drop policy if exists chk_gravar on checklist;
+create policy chk_gravar on checklist for insert with check (represento(user_id));
+drop policy if exists chk_editar on checklist;
+create policy chk_editar on checklist for update using (represento(user_id)) with check (represento(user_id));
+drop policy if exists chk_apagar on checklist;
+create policy chk_apagar on checklist for delete using (represento(user_id));
+drop policy if exists documentos_ler on documentos;
+create policy documentos_ler on documentos for select using (represento(user_id) or user_id is null or eh_equipe());
+drop policy if exists contratos_ler on contratos;
+create policy contratos_ler on contratos for select using (represento(user_id) or eh_equipe());
+drop policy if exists dispa_ler on disponibilidade_artista;
+create policy dispa_ler on disponibilidade_artista for select using (eh_equipe() or represento(user_id));
+drop policy if exists dispa_gravar on disponibilidade_artista;
+create policy dispa_gravar on disponibilidade_artista for insert with check (represento_artista(user_id) and dia >= current_date - 1);
+drop policy if exists dispa_editar on disponibilidade_artista;
+create policy dispa_editar on disponibilidade_artista for update using (represento(user_id)) with check (represento(user_id) and dia >= current_date - 1);
+drop policy if exists dispa_apagar on disponibilidade_artista;
+create policy dispa_apagar on disponibilidade_artista for delete using (represento(user_id));
+drop policy if exists dsem_ler on disponibilidade_semanal;
+create policy dsem_ler on disponibilidade_semanal for select using (
+  eh_equipe() or represento(user_id) or (casa_ref is not null and lower(casa_ref) = lower(minha_casa_ref())));
+drop policy if exists dsem_gravar on disponibilidade_semanal;
+create policy dsem_gravar on disponibilidade_semanal for insert with check (
+  (casa_ref is not null and sou_dono_da_casa(casa_ref)) or (casa_ref is null and represento_artista(user_id)));
+drop policy if exists dsem_editar on disponibilidade_semanal;
+create policy dsem_editar on disponibilidade_semanal for update
+  using ((casa_ref is not null and sou_dono_da_casa(casa_ref)) or (casa_ref is null and represento(user_id)))
+  with check ((casa_ref is not null and sou_dono_da_casa(casa_ref)) or (casa_ref is null and represento(user_id)));
+drop policy if exists dsem_apagar on disponibilidade_semanal;
+create policy dsem_apagar on disponibilidade_semanal for delete using ((casa_ref is null and represento(user_id)) or (casa_ref is not null and sou_dono_da_casa(casa_ref)));
+drop policy if exists prop_ler on propostas_atualizacao;
+create policy prop_ler on propostas_atualizacao for select using (pode_propor(alvo_tipo) or represento(alvo_user));
+drop policy if exists asens_ler on artistas_sensiveis;
+create policy asens_ler on artistas_sensiveis for select using (represento(user_id) or area_ok('agenda'));
+drop policy if exists asens_criar on artistas_sensiveis;
+create policy asens_criar on artistas_sensiveis for insert with check (represento_artista(user_id));
+drop policy if exists asens_editar on artistas_sensiveis;
+create policy asens_editar on artistas_sensiveis for update using (represento(user_id)) with check (represento(user_id));
+drop policy if exists dp_ler on datas_portal;
+create policy dp_ler on datas_portal for select using (
+  eh_equipe()
+  or exists (select 1 from cadastros_casas c where c.id = casa_id and c.user_id = auth.uid())
+  or exists (select 1 from jsonb_array_elements(artistas) a where a ->> 'user_id' = auth.uid()::text)
+  or exists (select 1 from jsonb_array_elements(artistas) a join meus_representados() r on a ->> 'user_id' = r::text)
+  or data_da_minha_casa(casa_id, casa_nome)
+);
+
+-- Contratos: o empresário preenche os dados e lê até o fim pelo artista; assina conforme a regra do topo desta seção.
+alter table contratos add column if not exists assinado_por uuid references perfis (id) on delete set null;
+create or replace function posso_assinar_por(uid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select uid = auth.uid() or (represento(uid) and (
+    exists (select 1 from perfis p where p.id = uid and p.email like '%@sem-email.tranquilo.invalid')
+    or exists (select 1 from config_interna where nome = 'empresario_assina' and valor = 'todos')))
+$$;
+revoke all on function posso_assinar_por(uuid) from public, anon;
+grant execute on function posso_assinar_por(uuid) to authenticated;
+
+create or replace function contrato_salvar_dados(cid uuid, d jsonb) returns void language plpgsql security definer set search_path = public as $$
+declare k record; c contratos;
+begin
+  select * into c from contratos where id = cid and represento(user_id) and status = 'enviado' and conferido_em is null;
+  if not found then raise exception 'Contrato não encontrado, já assinado ou já conferido pela equipe.'; end if;
+  if jsonb_typeof(d) <> 'object' then raise exception 'Dados inválidos.'; end if;
+  for k in select * from jsonb_each(d) loop
+    if not exists (select 1 from jsonb_array_elements(c.campos) x where x->>'chave' = k.key) then raise exception 'Campo % não existe neste contrato.', k.key; end if;
+    if jsonb_typeof(k.value) <> 'string' or length(k.value #>> '{}') > 300 or (k.value #>> '{}') ~ '[{}]{2}' then raise exception 'Valor inválido em %.', k.key; end if;
+  end loop;
+  update contratos set dados = d, lido_fim_em = null where id = cid;   -- mudou o texto: precisa ler de novo até o fim
+end $$;
+create or replace function contrato_li_ate_o_fim(cid uuid) returns void language plpgsql security definer set search_path = public as $$
+begin
+  update contratos set lido_fim_em = coalesce(lido_fim_em, now()) where id = cid and represento(user_id) and status = 'enviado';
+end $$;
+create or replace function assinar_contrato(cid uuid, nome text, h text) returns contratos language plpgsql security definer set search_path = public as $$
+declare c contratos; t text; hd json; falta text;
+begin
+  select * into c from contratos where id = cid and represento(user_id) and status = 'enviado' for update;
+  if not found then raise exception 'Contrato não encontrado ou já assinado.'; end if;
+  if not posso_assinar_por(c.user_id) then raise exception 'Este contrato é assinado pelo próprio artista, na conta dele.' using errcode = '42501'; end if;
+  select string_agg(x->>'rotulo', ', ') into falta from jsonb_array_elements(c.campos) x where coalesce(btrim(c.dados->>(x->>'chave')), '') = '';
+  if falta is not null then raise exception 'Faltam dados — preencha antes de assinar: %.', falta; end if;
+  if c.lido_fim_em is null then raise exception 'Leia o contrato até o fim antes de assinar.'; end if;
+  nome := btrim(regexp_replace(coalesce(nome, ''), '\s+', ' ', 'g'));
+  if length(nome) < 5 or nome !~ '\s' then raise exception 'Digite o seu nome completo para assinar (é a sua assinatura).'; end if;
+  t := contrato_texto(c.texto, c.campos, c.dados);
+  if encode(sha256(convert_to(t, 'UTF8')), 'hex') <> lower(coalesce(h, '')) then raise exception 'O contrato mudou enquanto você lia. Recarregue a página e leia de novo.'; end if;
+  begin hd := current_setting('request.headers', true)::json; exception when others then hd := null; end;
+  update contratos set status = 'assinado', texto_final = t, hash = lower(h), assinado_nome = left(nome, 160), assinado_em = now(), assinado_por = auth.uid(),
+    ip = left(btrim(coalesce(hd->>'x-forwarded-for', hd->>'x-real-ip', '')), 300), navegador = left(hd->>'user-agent', 300)
+  where id = cid returning * into c;
+  return c;
+end $$;
+revoke all on function assinar_contrato(uuid, text, text) from public, anon;
+grant execute on function assinar_contrato(uuid, text, text) to authenticated;
+
+-- Pasta de materiais: o empresário envia, lê e apaga na pasta do artista dele (<user_id do artista>/...).
+-- Só roda onde existe o storage do Supabase; se a conta do banco não puder mexer nas políticas do storage, segue sem
+-- (e o aviso diz para rodar supabase/armazenamento.sql no SQL Editor).
+do $$ begin
+  if to_regclass('storage.objects') is not null then
+    execute 'drop policy if exists materiais_enviar on storage.objects';
+    execute 'create policy materiais_enviar on storage.objects for insert to authenticated with check (bucket_id = ''materiais'' and (storage.foldername(name))[1] in (select auth.uid()::text union all select r::text from public.meus_representados() r))';
+    execute 'drop policy if exists materiais_ler on storage.objects';
+    execute 'create policy materiais_ler on storage.objects for select to authenticated using (bucket_id = ''materiais'' and ((storage.foldername(name))[1] in (select auth.uid()::text union all select r::text from public.meus_representados() r) or public.eh_equipe()))';
+    execute 'drop policy if exists materiais_apagar on storage.objects';
+    execute 'create policy materiais_apagar on storage.objects for delete to authenticated using (bucket_id = ''materiais'' and (storage.foldername(name))[1] in (select auth.uid()::text union all select r::text from public.meus_representados() r))';
+  end if;
+exception when others then raise notice 'Storage sem permissão para as políticas do empresário: rode supabase/armazenamento.sql no SQL Editor (%).', sqlerrm;
+end $$;
