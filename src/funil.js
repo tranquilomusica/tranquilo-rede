@@ -186,7 +186,7 @@
       return `<div class="card"${e ? ` data-ev="${esc(e.id)}" tabindex="0" style="cursor:pointer"` : ""}>
         <div class="row" style="flex-wrap:wrap;gap:8px"><b>${x.pos}. ${esc(x.show)}</b><span><span class="badge ${x.dias <= 3 ? "b-crit" : x.dias <= 7 ? "b-warn" : ""}">${quando(x.dias)} · ${ddmm(x.d)}</span></span></div>
         <div class="muted" style="font-size:13px;margin:4px 0 8px">${esc(e?.h || x.casa)}${e?.c ? " · " + esc(e.c) : ""}</div>
-        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px"><span><b>${x.venda}</b> vendidos${cap ? ` de ${cap} (${Math.round((x.venda / cap) * 100)}%)` : ""}</span><span><b>${x.cliques}</b> cliques da casa</span>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px"><span><b>${x.venda}</b> vendidos${cap ? ` de ${cap} (${Math.round((x.venda / cap) * 100)}%)` : ""}</span>${x.antes != null && L.anterior ? `<span class="badge ${x.venda > x.antes ? "b-good" : "b-crit"}">${x.venda > x.antes ? "+" + (x.venda - x.antes) : "parado"} desde ${ddmm(L.anterior)}</span>` : ""}<span><b>${x.cliques}</b> cliques da casa</span>
         ${link ? `<span class="badge b-good">link da casa no Notion</span>` : `<span class="badge b-crit">sem link da casa no Notion</span>`}</div>
         <p style="margin:0">${esc(x.porque)}</p></div>`;
     };

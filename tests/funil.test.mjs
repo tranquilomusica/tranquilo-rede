@@ -145,3 +145,5 @@ const hp = F.telaPreocupacao({ hoje: '2026-12-07', preocupacao: pre, eventos: [{
 ok(hp.includes('Medulla BH') && !hp.includes('Já foi') && hp.includes('1 show da leitura já passou'), 'preocupação: show que passou sai da lista');
 ok(hp.includes('faltam 6 dias') && hp.includes('de 150 (6%)') && hp.includes('sem link da casa no Notion') && hp.includes('data-ev="m"'), 'preocupação: dias, capacidade, link e ficha vêm do Notion');
 ok(hp.includes('Leitura de 4 dias atrás'), 'preocupação: avisa leitura velha');
+const hp2 = F.telaPreocupacao({ hoje: '2026-12-07', preocupacao: { leitura: '2026-12-07', anterior: '2026-12-03', fonte: 't', shows: [{ show: 'A', d: '2026-12-10', casa: 'X', venda: 20, antes: 20, cliques: 1, porque: '' }, { show: 'B', d: '2026-12-11', casa: 'X', venda: 38, antes: 17, cliques: 1, porque: '' }] }, eventos: [] });
+ok(hp2.includes('parado desde 03/12') && hp2.includes('+21 desde 03/12') && !hp2.includes('dias atrás'), 'preocupação: mostra a evolução desde a leitura anterior');

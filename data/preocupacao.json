@@ -1,70 +1,79 @@
 {
- "leitura": "2026-12-03",
- "fonte": "Controle das casas da Zerrinha (marketing): venda e cliques do painel do Bruno em 03/12, conferência do Instagram e dos grupos",
+ "leitura": "2026-12-07",
+ "anterior": "2026-12-03",
+ "fonte": "Controle das casas da Zerrinha (marketing): venda e cliques do painel do Bruno, conferência do Instagram e dos grupos",
  "shows": [
-  {
-   "show": "Medulla BH",
-   "d": "2026-12-13",
-   "casa": "Distrital",
-   "venda": 9,
-   "cliques": 2,
-   "porque": "A menor venda de todas. A casa quase não traz clique, e o link da bio está errado."
-  },
   {
    "show": "Medulla Santo André",
    "d": "2026-12-10",
    "casa": "Clotilde",
    "venda": 20,
-   "cliques": 14,
-   "porque": "Falta menos de uma semana e a venda está baixa. A casa faz a parte dela, mas o anúncio está zerado."
+   "antes": 20,
+   "cliques": 20,
+   "porque": "Parou em 20 desde 03/12, a 3 dias do show. O anúncio já tem 2.245 cliques e não trouxe venda. A casa faz a parte dela."
+  },
+  {
+   "show": "Medulla BH",
+   "d": "2026-12-13",
+   "casa": "Distrital",
+   "venda": 13,
+   "antes": 9,
+   "cliques": 3,
+   "porque": "A menor venda de todas. A casa trouxe 3 cliques: o Linktree segue com o link comprido e não teve post novo do Medulla."
   },
   {
    "show": "Castello Santos",
    "d": "2026-12-14",
    "casa": "Herval",
-   "venda": 19,
+   "venda": 22,
+   "antes": 19,
    "cliques": 5,
-   "porque": "O anúncio teve 273 cliques e quase não vendeu. A casa está sem link na bio. Falta o e-mail de lançamento."
-  },
-  {
-   "show": "Castello Santo André",
-   "d": "2026-12-16",
-   "casa": "Clotilde",
-   "venda": 17,
-   "cliques": 15,
-   "porque": "A casa vai bem, a venda vai mal. Falta anúncio e falta os nossos canais."
+   "porque": "Quase parado. O anúncio tem 466 cliques e quase não vende. A bio da casa segue sem link e o e-mail de lançamento não saiu."
   },
   {
    "show": "YOÙN Brasília",
    "d": "2026-12-10",
    "casa": "Infinu",
    "venda": 41,
+   "antes": null,
    "cliques": 1,
-   "porque": "Vende pelo artista. A casa não traz clique e o link do Linktree está errado."
+   "porque": "Venda da Shotgun lida em 03/12, sem leitura nova. A casa trouxe 1 clique: o Linktree manda direto pra Shotgun."
   },
   {
    "show": "Castello Campinas",
    "d": "2026-12-15",
    "casa": "Maritaka",
-   "venda": 28,
-   "cliques": 0,
-   "porque": "A casa não fez nada. Quem vende é o artista."
+   "venda": 48,
+   "antes": 28,
+   "cliques": 2,
+   "porque": "Subiu puxado pelo anúncio (534 cliques). A casa trouxe 2 cliques e o flyer de 06/12 não saiu."
+  },
+  {
+   "show": "Castello Santo André",
+   "d": "2026-12-16",
+   "casa": "Clotilde",
+   "venda": 38,
+   "antes": 17,
+   "cliques": 16,
+   "porque": "Subiu bem. A casa trouxe 16 cliques e está com tudo certo."
   },
   {
    "show": "Castello BH",
    "d": "2026-12-18",
    "casa": "Distrital",
-   "venda": 30,
+   "venda": 50,
+   "antes": 30,
    "cliques": 2,
-   "porque": "A venda está ok pra data. Os cliques não aparecem porque o link está errado."
+   "porque": "Subiu puxado pelo anúncio (356 cliques). A casa trouxe 2 cliques: o Linktree segue com o link comprido."
   },
   {
    "show": "Medulla SP",
    "d": "2026-12-22",
    "casa": "Rooftap",
-   "venda": 48,
+   "venda": 64,
+   "antes": 48,
    "cliques": 2,
-   "porque": "A melhor venda, e ainda tem tempo. Falta o flyer do Rooftap."
+   "porque": "A melhor venda, e ainda faltam 15 dias. O flyer do Medulla no feed do Rooftap ainda não saiu."
   }
  ]
 }
