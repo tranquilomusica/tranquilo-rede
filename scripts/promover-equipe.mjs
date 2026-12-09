@@ -8,14 +8,16 @@ const tok = process.env.SUPABASE_ACCESS_TOKEN;
 if (!tok) { console.error('::error::Falta SUPABASE_ACCESS_TOKEN.'); process.exit(1); }
 const AREAS = ['operacoes', 'agenda', 'marketing'];
 const linhas = (await readFile(new URL('../.github/promover-equipe.txt', import.meta.url), 'utf8')).split('\n')
-  .map((l) => l.trim().split(/\s+/)).filter(([h, a]) => /^[0-9a-f]{64}$/.test(h || '') && a && a.split(',').every((x) => AREAS.includes(x)));
+  // Terceiro campo opcional (09/12/2026): o nome que aparece no portal, quando a conta nasceu com um nome errado.
+  .map((l) => { const [h, a, ...n] = l.trim().split(/\s+/); return [h, a, n.join(' ').replace(/[^\p{L}\p{N} .'-]/gu, '').slice(0, 80)]; })
+  .filter(([h, a]) => /^[0-9a-f]{64}$/.test(h || '') && a && a.split(',').every((x) => AREAS.includes(x)));
 const refDe = async (arq) => (await readFile(new URL(`../src/${arq}`, import.meta.url), 'utf8')).match(/https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1];
 let falhou = false;
 for (const [rot, arq] of [['homolog', 'config.js'], ['produção', 'config.prd.js']]) {
   const ref = await refDe(arq);
-  for (const [h, a] of linhas) {
+  for (const [h, a, nome] of linhas) {
     const q = `begin; select set_config('tq.sistema', '1', true);
-      update perfis p set tipo = 'equipe'::tipo_perfil, areas = '{${a}}' from auth.users u
+      update perfis p set tipo = 'equipe'::tipo_perfil, areas = '{${a}}'${nome ? `, nome = '${nome.replace(/'/g, "''")}'` : ''} from auth.users u
        where u.id = p.id and encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = '${h}' and p.tipo <> 'adm';
       commit;
       select count(*)::int n from perfis p join auth.users u on u.id = p.id
