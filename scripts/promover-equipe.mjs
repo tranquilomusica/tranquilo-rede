@@ -1,6 +1,7 @@
 // Dá área de equipe a uma conta que já existe, nos dois bancos (homolog e produção), sem e-mail no repositório.
 // Lê .github/promover-equipe.txt: uma linha por conta, "<sha256 do e-mail em minúsculas> <área>[,<área>]".
 // Pedido da Marina (02/12/2026): Marcella com o mesmo acesso do Bruno (Marketing). O log só mostra contagens.
+// 09/12/2026: a Zerrinha entrou por uma segunda conta (e-mail com um L só), criada pelo cadastro aberto como artista: a mesma área.
 import { readFile } from 'node:fs/promises';
 
 const tok = process.env.SUPABASE_ACCESS_TOKEN;
