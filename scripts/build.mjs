@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import {
-  eventosDoRetrato, lineupDoRetrato, baseDoRetrato, eventosDaApi, baseDaApi, titulosDaApi, textoDaPaginaApi, normalizar, chave, conferirVazamento,
+  eventosDoRetrato, lineupDoRetrato, baseDoRetrato, eventosDaApi, baseDaApi, titulosDaApi, textoDaPaginaApi, normalizar, chave, conferirVazamento, confirmadaParaAgenda,
 } from './dados.mjs';
 import { casasDaApi, artistasDaApi, casasDoRetrato, artistasDoRetrato, montarBases } from './bases.mjs';
 
@@ -208,7 +208,11 @@ pacotes.push([codAdm, {
 }]);
 acessos.push({ tipo: 'adm', nome: 'Administração', codigo: codAdm });
 
-const futuros = eventos.filter((e) => e.futuro);
+// 10/12/2026: uma data contraditória no Notion (Joinville 14/01: "Avaliando viabilidade" e ao mesmo tempo "Fechada") travou
+// todas as publicações desde 07/12. Agora ela só fica fora da agenda pública (e o log diz quantas); o resto do site publica.
+// A trava abaixo continua valendo para qualquer proposta que vazasse.
+const futurosTodos = eventos.filter((e) => e.futuro), futuros = futurosTodos.filter(confirmadaParaAgenda);
+if (futurosTodos.length > futuros.length) console.log(`Aviso: ${futurosTodos.length - futuros.length} data(s) com status contraditório no Notion ficaram fora da agenda pública (confira Status × Situação artística × Liberação).`);
 // Trava: nenhuma proposta em negociação na agenda pública nem nos pacotes de artista e casa. Se aparecer, nada é publicado
 // (o site fica na versão anterior e o workflow abre um aviso). O log é público: só contagens, nunca nomes.
 {

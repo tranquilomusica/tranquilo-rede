@@ -283,6 +283,9 @@ const OPERACIONAL = new Set(['Data confirmada', 'Pré-produção', 'Vendas abert
 // Trava da publicação (04/12/2026): devolve quantas propostas (ou datas sem confirmação) iriam para fora do funil interno.
 // Duas checagens independentes: pelo id das propostas e pelo status de cada data da agenda pública.
 const PRE_CONFIRMACAO = new Set(['Avaliando viabilidade', 'Data a definir', 'Sem status', 'Suspenso']);
+// Data que pode ir para a agenda pública: não é "Avaliando viabilidade"/"Data a definir"/sem status/"Suspenso" nem
+// "Não segue". Data com marcações contraditórias (ex.: "Avaliando viabilidade" e "Fechada") fica fora até alguém acertar no Notion.
+export const confirmadaParaAgenda = (e) => !!e && !PRE_CONFIRMACAO.has(e.status) && e.artistica !== 'Não segue';
 export function conferirVazamento(comPropostas, agenda, pacotesExternos) {
   const porId = new Map(comPropostas.map((e) => [e.id, e]));
   const propostas = new Set(comPropostas.filter((e) => e.proposta).map((e) => e.id));
