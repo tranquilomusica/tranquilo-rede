@@ -294,6 +294,7 @@ const TQConta = (() => {
       precisaSenha() { return false; },
       async definirSenha(senha) { db.usuarios[db.sessao].senha = senha; euReal().senha_definida = true; euReal().senha_portal = true; gravar(); },
       async marcarTutorial() { euReal().tutorial_visto_em = agora(); gravar(); },
+      async mudarMeuNome(nome) { const n = String(nome || "").trim().slice(0, 120); if (!n) throw new Error("Escreva o nome."); euReal().nome = n; gravar(); return n; },
       async reivindicar() {
         const p = euReal(), c = p && db.conv[p.email]; if (!c || c.aceito_em) return false;
         Object.assign(p, { tipo: c.tipo, codigo_acesso: c.codigo_acesso || p.codigo_acesso, vinculo_nome: c.vinculo_nome || p.vinculo_nome, funcoes: c.tipo === "casa" ? c.funcoes || null : null, ...(c.areas?.length && ["equipe", "adm"].includes(c.tipo) ? { areas: c.areas } : {}) }); c.aceito_em = agora(); gravar(); return true;
@@ -785,6 +786,13 @@ const TQConta = (() => {
         ok(await sb.from("perfis").update({ senha_definida: true }).eq("id", await uidReal()));
       },
       async marcarTutorial() { ok(await sb.from("perfis").update({ tutorial_visto_em: new Date().toISOString() }).eq("id", await uidReal())); },
+      // O próprio nome (como a pessoa é chamada no portal). Grava no perfil e no login, para os dois baterem.
+      async mudarMeuNome(nome) {
+        const n = String(nome || "").trim().slice(0, 120); if (!n) throw new Error("Escreva o nome.");
+        ok(await sb.from("perfis").update({ nome: n }).eq("id", await uidReal()));
+        try { await sb.auth.updateUser({ data: { nome: n } }); } catch { /* o perfil já foi salvo */ }
+        return n;
+      },
       async reivindicar() { const { data, error } = await sb.rpc("reivindicar_convite"); return !error && data === true; },
       async avisar(a) {
         const { error } = await sb.from("avisos_cidade").insert({ ...a, consentimento: true });
@@ -2686,7 +2694,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const p = S.emp?.perfil || S.conta.perfil;
       const podeVincular = !S.emp && !p.codigo_acesso && !p.vinculo_pedido && !S.pac;
       return `<div class="tag">Conta</div><h1>${esc(p.nome || p.email)}</h1>
-      <div class="card"><dl class="kv"><dt>E-mail</dt><dd>${esc(p.email)}</dd><dt>Perfil</dt><dd>${ROTULO[p.tipo]}${funcoesDe() ? ` · ${esc(nomesFuncoes(funcoesDe()))}` : ""}</dd><dt>Vínculo na rede</dt><dd>${p.vinculo_nome ? `${esc(p.vinculo_nome)} <span class="badge b-good">métricas liberadas</span>` : p.vinculo_pedido_nome ? `${esc(p.vinculo_pedido_nome)} <span class="badge b-warn">aguardando a equipe confirmar</span> <span class="muted" style="font-size:13px">as métricas já aparecem enquanto isso</span>` : `<span class="muted">ainda sem vínculo</span>`}</dd>
+      <div class="card"><dl class="kv"><dt>Nome</dt><dd id="meuNomeLinha">${esc(p.nome || "")} <button class="btn sm" data-mudar-nome>${p.nome ? "Mudar" : "Escrever o nome"}</button><span class="muted" style="font-size:13px"> · é como o portal te chama</span></dd><dt>E-mail</dt><dd>${esc(p.email)}</dd><dt>Perfil</dt><dd>${ROTULO[p.tipo]}${funcoesDe() ? ` · ${esc(nomesFuncoes(funcoesDe()))}` : ""}</dd><dt>Vínculo na rede</dt><dd>${p.vinculo_nome ? `${esc(p.vinculo_nome)} <span class="badge b-good">métricas liberadas</span>` : p.vinculo_pedido_nome ? `${esc(p.vinculo_pedido_nome)} <span class="badge b-warn">aguardando a equipe confirmar</span> <span class="muted" style="font-size:13px">as métricas já aparecem enquanto isso</span>` : `<span class="muted">ainda sem vínculo</span>`}</dd>
       ${!REAL ? `<dt>Modo</dt><dd><span class="badge b-warn">demonstração</span> os dados ficam só neste navegador</dd>` : ""}${empresarioLinha()}</dl></div>
       ${p.tipo === "artista" && !p.vinculo_nome && !p.codigo_acesso && !S.emp ? `<div class="alert" id="souEquipe" style="margin:12px 0"><b>É da equipe do Tranquilo e caiu numa conta de artista?</b>Acontece quando a conta é criada pelo cadastro aberto. Não precisa criar outra: peça para a administração mudar o seu perfil para Equipe (em Administração → Pessoas). Depois é só sair e entrar de novo.</div>` : ""}
       ${podeVincular ? `<h2>Tenho um código de acesso</h2><p class="sub">Se a equipe já te mandou um código (aquele XXXX-XXXX-XXXX), cole aqui para ligar esta conta ao seu histórico e às métricas da rede. Basta fazer isso uma vez.${["equipe", "adm"].includes(p.tipo) ? " Para a equipe e a administração, use o código interno de vocês." : ""}</p><div class="card login"><input id="vcod" placeholder="XXXX-XXXX-XXXX" autocomplete="off"><div class="err" role="status" aria-live="polite" id="verr"></div>${comExplica(`<button class="btn pri" id="vok">Ligar a conta ao meu histórico</button>`, "Basta uma vez. Depois disso o seu histórico e as métricas aparecem aqui.")}</div>` : ""}
@@ -6392,6 +6400,18 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     // ---------- primeiro acesso, convites e avisos ----------
     if (t.closest("[data-mudar-senha]")) { pedirSenha(true); return; }
+    if (t.closest("[data-mudar-nome]")) {
+      const p = S.emp?.perfil || S.conta.perfil, linha = $("#meuNomeLinha"); if (!linha) return;
+      linha.innerHTML = `<input id="meuNome" maxlength="120" value="${esc(p.nome || "")}" aria-label="Seu nome" style="max-width:260px"> <button class="btn sm pri" data-salvar-nome>Salvar</button> <button class="btn sm" data-cancelar-nome>Cancelar</button><div class="err" role="status" aria-live="polite" id="nomeErr"></div>`;
+      setTimeout(() => $("#meuNome")?.focus(), 30); return;
+    }
+    if (t.closest("[data-cancelar-nome]")) { render(); return; }
+    if (t.closest("[data-salvar-nome]")) {
+      const v = ($("#meuNome")?.value || "").trim();
+      if (!v) { $("#nomeErr").textContent = "Escreva o nome."; return; }
+      await acao(t, async () => { const n = await api.mudarMeuNome(v); S.conta.perfil.nome = n; if (S.emp?.perfil) S.emp.perfil.nome = n; render(); }, { ok: `Pronto: agora o portal te chama de ${v}.` });
+      return;
+    }
     if (t.closest("[data-rever-tutorial]")) { abrirTutorial(roteiroConta(), false); return; }
     if (t.id === "nsdepois" || t.closest?.("[data-ns-fechar]")) {
       const naTela = !!t.closest?.(".tela-senha");

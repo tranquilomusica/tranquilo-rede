@@ -26,7 +26,7 @@ jobs:
       - name: Guardar resultado (só contagens, sem e-mail nem chave)
         run: |
           node scripts/promover-equipe.mjs > /tmp/r.txt 2>&1 || true
-          grep -E '^(OK|FALHA)' /tmp/r.txt > /tmp/s.txt || true; echo "commit $GITHUB_SHA" >> /tmp/s.txt
+          grep -E '^(OK|FALHA|INFO)' /tmp/r.txt > /tmp/s.txt || true; echo "commit $GITHUB_SHA" >> /tmp/s.txt
           mkdir -p /tmp/g && mv /tmp/s.txt /tmp/g/resultado.txt && cd /tmp/g && git init -q -b promover-resultado && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm resultado
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" promover-resultado

@@ -20,3 +20,7 @@ entregas e etapas (não ranqueiam pessoas) e cada achado vem com como ajudar a p
 ## Segurança (repositório público)
 Nunca colocar e-mail, telefone, senha ou token em código, commit ou log. E-mails vão em base64 nos workflows, com
 `::add-mask::`, e o log da execução é apagado depois. Toda mudança no portal sobe em homolog e em produção.
+
+## Pessoas e acessos (lembrar)
+- **Marcella Bezerra (a Zerrinha) e Bruno têm os mesmos acessos: Marketing.** Mudou o de um, muda o do outro, em homolog e em produção.
+  As contas dela estão em `.github/promover-equipe.txt` (só o SHA-256 do e-mail; nunca o e-mail).
