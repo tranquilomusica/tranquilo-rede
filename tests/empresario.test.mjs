@@ -100,6 +100,8 @@ ok((await tenta(() => como(emp, () => q(`select contrato_salvar_dados($1, '{"cpf
 ok(!!(await tenta(() => como(emp, () => q(`select contrato_salvar_dados($1, '{"cpf":"111.444.777-35"}')`, [ctB])))), 'empresário não preenche contrato de outro artista');
 await como(emp, () => q(`select contrato_li_ate_o_fim($1)`, [ctA]));
 const hashDe = async (cidc) => { const r = (await q(`select contrato_texto(texto, campos, dados) t from contratos where id = $1`, [cidc])).rows[0].t; return (await q(`select encode(sha256(convert_to($1, 'UTF8')), 'hex') h`, [r])).rows[0].h; };
+// v44: o padrão agora é "empresário assina por todos" (Isa, 10/12/2026); aqui testamos também a regra antiga.
+await q(`delete from config_interna where nome = 'empresario_assina'`);
 const errA = await tenta(() => como(emp, async () => q(`select assinar_contrato($1, 'Fulano Empresário', $2)`, [ctA, await hashDe(ctA)])));
 ok(!!errA && /próprio artista/.test(errA), 'artista com login próprio assina o próprio contrato: o empresário não assina por ele (' + errA + ')');
 await q(`insert into config_interna (nome, valor) values ('empresario_assina', 'todos') on conflict (nome) do update set valor = 'todos'`);

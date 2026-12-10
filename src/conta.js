@@ -381,7 +381,7 @@ const TQConta = (() => {
       async contratoLido(cid) { const c = db.contr.find((x) => x.id === cid && x.user_id === quem() && x.status === "enviado"); if (c && !c.lido_fim_em) { c.lido_fim_em = agora(); gravar(); } },
       async assinarContrato(cid, nome, h) {
         const c = db.contr.find((x) => x.id === cid && x.user_id === quem() && x.status === "enviado"); if (!c) throw new Error("Contrato não encontrado ou já assinado.");
-        if (ATU && !semEmail(db.usuarios[ATU]?.perfil) && db.empAssina !== "todos") throw new Error("Este contrato é assinado pelo próprio artista, na conta dele.");
+        if (ATU && !semEmail(db.usuarios[ATU]?.perfil) && (db.empAssina ?? "todos") !== "todos") throw new Error("Este contrato é assinado pelo próprio artista, na conta dele.");
         const falta = c.campos.filter((x) => !String(c.dados[x.chave] ?? "").trim()).map((x) => x.rotulo); if (falta.length) throw new Error(`Faltam dados — preencha antes de assinar: ${falta.join(", ")}.`);
         if (!c.lido_fim_em) throw new Error("Leia o contrato até o fim antes de assinar.");
         nome = String(nome || "").replace(/\s+/g, " ").trim(); if (nome.length < 5 || !/\s/.test(nome)) throw new Error("Digite o seu nome completo para assinar (é a sua assinatura).");
@@ -981,6 +981,7 @@ const TQConta = (() => {
     if (/invalid input syntax|out of range|violates check constraint/i.test(m)) return "algum campo tem um valor que não dá para salvar (confira números e datas). Nada foi salvo.";
     if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return "sem conexão com a internet agora. Nada foi salvo. Confira a rede e tente de novo.";
     if (/upstream|Bad Gateway|Service Unavailable|Gateway|timeout|statement timeout|5\d\d/i.test(m)) return "o servidor ficou instável. Nada foi salvo. Tente de novo em instantes.";
+    if (/Bucket not found|NoSuchBucket/i.test(m)) return "a pasta de arquivos do portal está fora do ar. Nada foi enviado. Por enquanto, cole o link (Drive, WeTransfer) no campo logo abaixo; a equipe já foi avisada.";
     if (/row-level security|permission denied/i.test(m)) return "sua conta não tem permissão para fazer isso. Se acha que deveria ter, fale com a equipe.";
     if (/^[\x00-\x7F]+$/.test(m) && m.length > 0) { console.warn("Mensagem do servidor:", m); try { TQDiario.registrar("erro_servidor", { msg: m.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[e-mail]").slice(0, 200) }); } catch { /* diário fora do ar */ } return "o servidor recusou e nada foi salvo. Tente de novo; se continuar, toque em \"Algo deu errado?\" no rodapé que a equipe vê o que aconteceu."; }
     return m;
@@ -1594,7 +1595,7 @@ const TQConta = (() => {
   // Arquivos da própria ficha (rider e fotos): mesma pasta privada dos materiais (<conta>/ficha_rider, <conta>/ficha_fotos).
   function arquivoFichaHtml(k, rot, pasta, ajuda, fs, dis) {
     const lista = fs.length ? `<ul class="passos" style="margin:4px 0">${fs.map((f) => `<li><a href="#" data-arquivo="${esc(f.caminho)}">${esc(f.nome.replace(/^\d+-/, ""))}</a>${f.em ? ` <span class="muted" style="font-size:12px">· ${dt(String(f.em).slice(0, 10))}</span>` : ""}</li>`).join("")}</ul>` : `<div class="muted" style="font-size:13px">Nenhum arquivo enviado ainda.</div>`;
-    const aceita = pasta === "ficha_fotos" ? ".jpg,.jpeg,.png,.webp" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx";
+    const aceita = pasta === "ficha_fotos" ? ".jpg,.jpeg,.png,.webp,.heic" : ".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx";
     return `<div class="fcampo fcampo-largo" data-campo="${k}"><b>${esc(rot)}${fs.length ? ` <span class="badge b-good">${fs.length} enviado${fs.length > 1 ? "s" : ""}</span>` : ""}</b>${lista}
       ${dis ? "" : `<input type="file" data-enviar-arquivo="${pasta}" accept="${aceita}" aria-label="${esc(rot)}"><div class="err" role="status" aria-live="polite" id="arqErr-${pasta}"></div>`}${ajuda ? `<div class="muted" style="font-size:12px;margin-top:3px">${esc(ajuda)}</div>` : ""}</div>`;
   }
@@ -2640,7 +2641,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     emp_artistas() {
       const E = S.emp; if (!E) return vazio("Esta área é do empresário");
       const cartao = (a) => `<div class="card emp-art${a.id === E.alvo ? " on" : ""}"><div><b>${esc(a.vinculo_nome || a.nome)}</b>
-        <p class="muted" style="margin:4px 0 0;font-size:13px">${a.sem_email ? "Sem e-mail próprio: você cuida da conta e assina por ele." : "Tem login próprio: vocês dois veem tudo; o contrato ele assina na conta dele."}</p></div>
+        <p class="muted" style="margin:4px 0 0;font-size:13px">${a.sem_email ? "Sem e-mail próprio: você cuida da conta e assina por ele." : "Tem login próprio: vocês dois veem tudo, e o contrato pode ser assinado por você ou por ele."}</p></div>
         ${a.id === E.alvo ? '<span class="badge b-good">aberto agora</span>' : `<button class="btn pri" data-emp-art="${esc(a.id)}">Abrir</button>`}</div>`;
       return `<div class="tag">Empresário</div><h1>Seus artistas</h1>
       <p class="sub">Escolha o artista para ver as datas, a ficha, a disponibilidade, os contratos (com valores) e a divulgação dele. É o mesmo que o artista vê.</p>
@@ -3444,12 +3445,16 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const emails = emailsDe(d.ingresse_emails), falta = ingresseFalta(i);
     const ing = !emails.length ? "" : !falta.length ? `<div class="alert good" data-ingresse-ok><b>✓ Você já consegue acompanhar as vendas</b>A equipe liberou o acesso na Ingresse para ${esc(emails.join(", "))}. Entre em backstage.ingresse.com com esse e-mail.</div>`
       : `<div class="alert" data-ingresse-espera><b>Ingresse: esperando a equipe liberar o acesso</b>Para ${esc(falta.join(", "))}. Quando a equipe liberar, o aviso aparece aqui e na ficha.</div>`;
+    // Botão direto para o cadastro na Ingresse (Isa, 10/12/2026: "CADASTRE PARA ACOMPANHAR AS VENDAS"). Some quando o acesso já foi liberado.
+    const ingBotao = emails.length && !falta.length ? "" : `<div class="card ing-cta" data-ingresse-cta style="margin:12px 0"><b>Acompanhe as vendas dos seus shows</b>
+      <p class="muted" style="margin:6px 0 10px;font-size:14px">1. Crie a sua conta na Ingresse (é rápido). 2. ${emails.length ? "Pronto: a equipe libera o acesso para o e-mail que você informou." : "Informe na sua ficha o e-mail que você usou, para a equipe liberar o acesso."}</p>
+      <div class="barra-acoes" style="margin:0"><a class="btn pri" href="${INGRESSE_URL}" target="_blank" rel="noopener" data-ingresse-cadastro>Cadastre-se para acompanhar as vendas</a>${emails.length ? "" : `<button class="btn" data-ir="inscricao">Informar o e-mail na ficha</button>`}</div></div>`;
     const semData = evs.length ? "" : `<div class="card" style="margin-top:12px"><b>Próximo passo</b><p class="muted" style="margin:6px 0 0">A equipe do Tranquilo fecha as datas com você. Quando a data for confirmada, o passo a passo de cada show aparece aqui, com prazo. Enquanto isso, mantenha a ficha e a disponibilidade em dia.</p></div>`;
     const et = etapaArtista(i, meusContratos());
     return `${ola}
     <p class="sub">Aqui fica o que você precisa fazer em cada etapa, da ficha ao pós-show.</p>
     <div class="card row" style="margin-bottom:12px" id="etapaConta"><span><b>Sua situação</b> ${badgeEtapa(et)}</span>${/Contrato (enviado|devolvido)/.test(et[1]) ? `<button class="btn sm pri" data-ir="contratos_meus">Abrir o contrato</button>` : ""}</div>
-    ${ficha}${logistica}${ing}${semData}
+    ${ficha}${logistica}${ingBotao}${ing}${semData}
     ${evs.length ? `<h2>Suas datas</h2><p class="sub">Passo a passo de cada show, com prazo contado a partir da data. Marque o que já fez: a equipe acompanha por aqui.</p>${painelConta(evs, "artista")}<div class="list">${evs.map((e) => blocoPassos(e, "artista")).join("")}</div>` : ""}`;
   }
   // Parte 1 da Ficha (Sua unidade): textos do modelo v1 e os combinados desta casa, registrados pela Central.

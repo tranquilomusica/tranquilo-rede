@@ -4423,3 +4423,24 @@ revoke all on function enviar_candidatura_artista(jsonb, jsonb) from public;
 grant execute on function enviar_candidatura_artista(jsonb, jsonb) to anon, authenticated;
 revoke all on function pontuar_candidatura_artista(jsonb) from public, anon;
 grant execute on function pontuar_candidatura_artista(jsonb) to authenticated;
+
+-- ============================================================================================================
+-- v44 (10/12/2026, Isa: artistas não conseguiam enviar rider e fotos em produção, "o servidor recusou").
+-- Causa: a pasta privada "materiais" do armazenamento só existia em homolog (supabase/armazenamento.sql era rodado
+-- à mão). Agora o próprio schema cria a pasta, com o mesmo limite (25 MB) e os mesmos tipos aceitos, mais HEIC
+-- (foto de iPhone). As políticas já estavam no banco (v42).
+-- ============================================================================================================
+do $$ begin
+  if to_regclass('storage.buckets') is not null then
+    insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('materiais', 'materiais', false, 26214400, array['application/pdf','image/jpeg','image/png','image/webp','image/heic','image/heif',
+      'application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/zip','text/plain','audio/mpeg'])
+    on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  end if;
+exception when others then raise notice 'Sem permissão para criar a pasta materiais: rode supabase/armazenamento.sql no SQL Editor (%).', sqlerrm;
+end $$;
+
+-- v44 (10/12/2026, Isa): "normalmente o contrato é feito pelo CNPJ do empresário ou do artista com o empresário como
+-- representante legal. Então na maioria das vezes, é o empresário que assina." Padrão: o empresário assina pelos
+-- artistas dele (o artista com login próprio continua podendo assinar). Para voltar à regra antiga, a adm grava valor = 'artista'.
+insert into config_interna (nome, valor) values ('empresario_assina', 'todos') on conflict (nome) do nothing;

@@ -37,6 +37,20 @@
       ["generos", "Gêneros e referências", "texto"],
       ["youtube", "Link do YouTube", "texto"],
       ["outro_link", "Outro link (site, Deezer, Bandcamp)", "texto"],
+      // Pré-cadastro completo (Isa, 10/12/2026: "consigo completar esses cadastros e depois enviar o convite?"): o que veio
+      // da formalização e não é sensível. CPF/CNPJ, endereço, RG e dados bancários nunca vão na proposta (o banco descarta).
+      ["integrantes", "Quantos músicos no palco", "numero"],
+      ["instrumentos", "Quantos instrumentos", "numero"],
+      ["vozes", "Quantas vozes", "numero"],
+      ["equipe_total", "Quantas pessoas na equipe", "numero"],
+      ["equipe_funcoes", "Quem vai além dos músicos", "texto"],
+      ["necessidades", "Necessidades técnicas específicas", "texto"],
+      ["rider_link", "Link do rider técnico", "texto"],
+      ["ingresse_emails", "E-mails que vão acompanhar as vendas (Ingresse)", "texto"],
+      ["ct_nome", "Contrato: nome completo ou razão social", "texto"],
+      ["repr_nome", "Contrato: representante legal (nome)", "texto"],
+      ["ct_email", "Contrato: e-mail para assinatura", "texto"],
+      ["release", "Release", "texto"],
     ],
     casa: [
       ["nome", "Nome da casa", "texto"],
