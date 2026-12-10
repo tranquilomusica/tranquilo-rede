@@ -1,0 +1,125 @@
+name: Publicar site da Rede
+
+# Caminho 1 (preferido quando houver chave do Notion): lê a API oficial toda noite.
+# Caminho 2: a cada push na main, reconstrói o site (pela API do Notion quando há chave; senão, a partir de data/)
+# Sem SITE_SECRET configurado, o job termina sem publicar nada.
+# 06/12/2026: o agendador do GitHub pulou as rodadas da madrugada. Os mesmos horários passam a ser disparados também por fora
+# (cron-job.org chamando o workflow_dispatch); os agendamentos abaixo ficam como reserva. Rodadas repetidas só entram na fila.
+# 10/12/2026: o "Atualizar site da Rede" parou de publicar desde 07/12 sem deixar rastro visível daqui. Este é o
+# publicador novo (mesmos passos e horários) e grava o resultado na branch publicacao-resultado: só sucesso ou falha,
+# a etapa e as linhas de erro (e-mails mascarados), nunca segredos.
+on:
+  schedule:
+    - cron: '7 6 * * *'   # 03:07 em Brasília (fora da hora cheia: o GitHub atrasa ou pula agendamentos às :00)
+    - cron: '7 9 * * *'   # 06:07, segunda tentativa
+    # Durante o dia (04/12/2026, "tem que estar 100% atualizado com o Notion"): 09h, 12h, 15h e 18h em Brasília.
+    - cron: '7 12,15,18,21 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+# 10/12/2026: uma execução ficou presa desde 07/12 na fila "publicar" e segurava todas as outras. Fila nova, e cada
+# execução tem no máximo 30 minutos: se travar de novo, o GitHub encerra sozinho e a próxima segue.
+concurrency:
+  group: publicar-novo
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verificar segredos
+        id: seg
+        env:
+          SITE_SECRET: ${{ secrets.SITE_SECRET }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}
+        run: |
+          echo "tem_segredo=$([ -n "$SITE_SECRET" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+          echo "tem_notion=$([ -n "$NOTION_TOKEN" ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+      - name: Gerar e publicar
+        if: steps.seg.outputs.tem_segredo == '1' && (github.event_name != 'schedule' || steps.seg.outputs.tem_notion == '1')
+        env:
+          SITE_SECRET: ${{ secrets.SITE_SECRET }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}
+          SITE_DOMINIO: ${{ vars.SITE_DOMINIO }}
+          FUNIL_METAS: ${{ secrets.FUNIL_METAS }}   # metas do funil por mês, ex. 2027-01:40,2027-02:45,2027-03:60
+        run: |
+          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          set -o pipefail
+          ./scripts/publicar.sh 2>&1 | tee /tmp/saida.txt
+      - name: Guardar resultado na branch publicacao-resultado
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cd /tmp/r
+          {
+            printf 'resultado %s\nevento %s\nsegredo %s\nnotion %s\nem %s\ncommit %s\n--- linhas finais ---\n' "${{ job.status }}" "$GITHUB_EVENT_NAME" "${{ steps.seg.outputs.tem_segredo }}" "${{ steps.seg.outputs.tem_notion }}" "$(date -u +%FT%TZ)" "$GITHUB_SHA"
+            tail -n 25 /tmp/saida.txt 2>/dev/null | sed -E 's/[^[:space:]@]+@[^[:space:]@]+/[e-mail]/g; s/(token|secret|senha|key)[^[:space:]]*/[oculto]/Ig' || true
+          } > resultado.txt
+          git init -q -b publicacao-resultado && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado da publicação"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" publicacao-resultado
+      - name: Abrir aviso se falhar
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create \
+            --title "Atualização do site falhou ($(date -u +%d/%m))" \
+            --body "O site continua com a versão anterior. Log da execução - ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" || true
+
+  # Auditoria independente (04/12/2026): relê o Notion e compara com a agenda pública e com o funil interno que foram ao ar. Só contagens no log;
+  # resultado na branch "conferencia-agenda" e aviso (issue) quando não bate.
+  conferir-agenda:
+    needs: publicar
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comparar agenda pública com o Notion
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}
+          SITE_SECRET: ${{ secrets.SITE_SECRET }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch -q origin gh-pages
+          set +e; node scripts/conferir-agenda.mjs > /tmp/r.txt 2>&1; code=$?; set -e
+          cat /tmp/r.txt; echo "commit $GITHUB_SHA (${{ github.event_name }})" >> /tmp/r.txt
+          mkdir -p /tmp/g && cp /tmp/r.txt /tmp/g/resultado.txt && cd /tmp/g && git init -q -b conferencia-agenda && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm resultado
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" conferencia-agenda
+          if [ $code -ne 0 ]; then
+            gh issue create --repo "${{ github.repository }}" --title "Agenda pública não bate com o Notion ($(date -u '+%d/%m %H:%M') UTC)" --body "$(head -3 /tmp/r.txt). Se alguém editou o Notion durante a publicação, a próxima atualização corrige; senão, verificar." || true
+            exit 1
+          fi
+
+  # Checagem do acesso ao Notion junto com a atualização (antes era um agendamento separado às 07:05 que o GitHub nunca
+  # disparou; Marina, 04/12/2026: "chega o notion das 07:05"). Só contagens; resultado na branch "checar-notion".
+  checar-notion:
+    needs: publicar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node scripts/checar-notion.mjs > /tmp/r.txt 2>&1 || true
+          grep -E '^(OK|FALHA)' /tmp/r.txt > /tmp/s.txt || true; cat /tmp/s.txt; echo "commit $GITHUB_SHA em $(date -u +%FT%TZ) (${{ github.event_name }})" >> /tmp/s.txt
+          mkdir -p /tmp/g && mv /tmp/s.txt /tmp/g/resultado.txt && cd /tmp/g && git init -q -b checar-notion && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm resultado
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" checar-notion
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}

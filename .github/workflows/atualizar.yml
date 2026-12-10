@@ -5,14 +5,8 @@ name: Atualizar site da Rede
 # Sem SITE_SECRET configurado, o job termina sem publicar nada.
 # 06/12/2026: o agendador do GitHub pulou as rodadas da madrugada. Os mesmos horários passam a ser disparados também por fora
 # (cron-job.org chamando o workflow_dispatch); os agendamentos abaixo ficam como reserva. Rodadas repetidas só entram na fila.
+# 10/12/2026: só manual. Quem publica sozinho agora é o "Publicar site da Rede" (publicar-site.yml).
 on:
-  schedule:
-    - cron: '7 6 * * *'   # 03:07 em Brasília (fora da hora cheia: o GitHub atrasa ou pula agendamentos às :00)
-    - cron: '7 9 * * *'   # 06:07, segunda tentativa
-    # Durante o dia (04/12/2026, "tem que estar 100% atualizado com o Notion"): 09h, 12h, 15h e 18h em Brasília.
-    - cron: '7 12,15,18,21 * * *'
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
