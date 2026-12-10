@@ -24,8 +24,9 @@ const semEmail = (t) => String(t).replace(/[^\s@"']+@[^\s@"']+/g, '[e-mail]').sl
 const REF_PRD = await refDe('config.prd.js'), SITE_HOMOLOG = 'https://rede.tranquilomusica.com.br/homolog/';
 // Cria em homolog a conta que só existe em produção (mesmo e-mail), com convite. Devolve um texto curto para o log.
 async function copiarParaHomolog(ref, h, nome) {
-  const existe = (await sql(ref, `select count(*)::int n from auth.users where encode(extensions.digest(lower(email), 'sha256'), 'hex') = '${h}'`))[0]?.n;
-  if (existe) return null;
+  const [st] = await sql(ref, `select (invited_at is not null) convidada, (email_confirmed_at is not null) confirmada, (last_sign_in_at is not null) entrou
+    from auth.users where encode(extensions.digest(lower(email), 'sha256'), 'hex') = '${h}' limit 1`);
+  if (st) return st.entrou ? null : `existe em homolog, ainda sem entrar (${st.convidada ? 'convite enviado' : st.confirmada ? 'criada sem convite: entrar por "Esqueci a senha"' : 'e-mail não confirmado'})`;
   const email = (await sql(REF_PRD, `select lower(email) e from auth.users where encode(extensions.digest(lower(email), 'sha256'), 'hex') = '${h}' limit 1`))[0]?.e;
   if (!email) return 'sem conta em produção para copiar';
   console.log(`::add-mask::${email}`);
