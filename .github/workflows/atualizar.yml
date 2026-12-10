@@ -19,13 +19,16 @@ permissions:
   contents: write
   issues: write
 
+# 10/12/2026: uma execução ficou presa desde 07/12 na fila "publicar" e segurava todas as outras. Fila nova, e cada
+# execução tem no máximo 30 minutos: se travar de novo, o GitHub encerra sozinho e a próxima segue.
 concurrency:
-  group: publicar
+  group: publicar-site
   cancel-in-progress: false
 
 jobs:
   publicar:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

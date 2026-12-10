@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: publicar
+  group: publicar-site
   cancel-in-progress: false
 
 permissions:
