@@ -1,0 +1,7 @@
+INFO  homolog: conta 112bbc9f… existe em homolog, ainda sem entrar (e-mail não confirmado)
+OK    homolog: conta 112bbc9f… com marketing (1)
+INFO  homolog: conta f30d3078… existe em homolog, ainda sem entrar (convite enviado)
+OK    homolog: conta f30d3078… com marketing e nome "Zerrinha" (1)
+OK    produção: conta 112bbc9f… com marketing (1)
+OK    produção: conta f30d3078… com marketing e nome "Zerrinha" (1)
+commit 16a150a1079626b7eb48a13c3816b78b297ef8d6
