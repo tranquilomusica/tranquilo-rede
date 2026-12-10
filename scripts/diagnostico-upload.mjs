@@ -20,8 +20,10 @@ for (const alvo of ['homolog', 'prd']) {
     serv = (chaves.find?.((k) => k.type === 'secret') || chaves.find?.((k) => k.name === 'service_role'))?.api_key; console.log(`::add-mask::${serv}`);
     diz('pasta: ' + JSON.stringify(await sql(`select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'materiais'`)));
     diz('políticas: ' + JSON.stringify(await sql(`select policyname, cmd, roles, coalesce(with_check, qual) as regra from pg_policies where schemaname = 'storage' and tablename = 'objects'`)));
-    diz('arquivos na pasta (total, por subpasta): ' + JSON.stringify(await sql(`select split_part(name, '/', 2) as sub, count(*) from storage.objects where bucket_id = 'materiais' group by 1 order by 2 desc limit 15`)));
-    diz('erros recentes no diário (7 dias): ' + JSON.stringify(await sql(`select date_trunc('minute', criado_em) as em, perfil, acao, tela, detalhe from diario where acao in ('erro_servidor','falha_chamada','erro_js','erro_promessa') and criado_em > now() - interval '7 days' order by criado_em desc limit 40`)));
+    diz('arquivos na pasta (ficha/contrato/datas): ' + JSON.stringify(await sql(`select case when name ~ '/ficha_' then split_part(name, '/', 2) when name ~ '/contrato_' then 'contratos' else 'datas' end as sub, count(*) from storage.objects where bucket_id = 'materiais' group by 1`)));
+    // Só contagens (repositório público): nada de nome de arquivo, pessoa ou caminho.
+    diz('erros de envio no diário (24 h): ' + JSON.stringify(await sql(`select acao, detalhe ->> 'msg' as msg, count(*) from diario where acao in ('erro_servidor','falha_chamada') and tela = 'inscricao' and criado_em > now() - interval '24 hours' group by 1, 2 order by 3 desc limit 10`)));
+    diz('envios de arquivo que deram certo (24 h): ' + JSON.stringify(await sql(`select count(*) from diario where acao = 'enviou_arquivo' and criado_em > now() - interval '24 hours'`)));
     // Envio real como artista.
     const H = { apikey: serv, Authorization: `Bearer ${serv}`, 'Content-Type': 'application/json' };
     const email = `diag-upload-${Date.now()}@tranquilo.invalid`, senha = randomBytes(18).toString('base64url'); console.log(`::add-mask::${senha}`);
@@ -31,10 +33,10 @@ for (const alvo of ['homolog', 'prd']) {
     const jwt = s.access_token; if (!jwt) throw new Error('não entrou com a conta de teste: ' + JSON.stringify(s).slice(0, 160)); console.log(`::add-mask::${jwt}`);
     for (const [pasta, nome, tipo, corpo] of [['ficha_fotos', 'foto.png', 'image/png', PNG], ['ficha_rider', 'rider.pdf', 'application/pdf', Buffer.from('%PDF-1.4\n%teste\n')], ['ficha_fotos', 'foto.jpg', 'image/jpeg', PNG]]) {
       const r = await fetch(`${SB}/storage/v1/object/materiais/${uid}/${pasta}/${Date.now()}-${nome}`, { method: 'POST', headers: { apikey: anon, Authorization: `Bearer ${jwt}`, 'Content-Type': tipo, 'x-upsert': 'false' }, body: corpo });
-      diz(`envio ${pasta}/${nome} (${tipo}): ${r.status} ${(await r.text()).slice(0, 300)}`);
+      diz(`envio ${pasta}/${nome} (${tipo}): ${r.status} ${(await r.text()).replace(/[0-9a-f-]{36}/g, '<id>').slice(0, 200)}`);
     }
     const l = await fetch(`${SB}/storage/v1/object/list/materiais`, { method: 'POST', headers: { apikey: anon, Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: `${uid}/ficha_fotos`, limit: 10 }) });
-    diz(`listar ficha_fotos: ${l.status} ${(await l.text()).replace(new RegExp(uid, 'g'), '<conta>').slice(0, 300)}`);
+    diz(`listar ficha_fotos: ${l.status} (${(await l.json()).length ?? 0} arquivo(s))`);
   } catch (e) { diz('FALHA no diagnóstico: ' + e.message); process.exitCode = 1; }
   finally {
     if (uid && serv) {
