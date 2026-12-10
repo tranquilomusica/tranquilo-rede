@@ -1,0 +1,29 @@
+resultado success
+em 2026-12-10T13:04:30Z
+commit ee73ca640df2f684af6fd8e859b52eb252016534
+
+===== homolog =====
+pasta: [{"id":"materiais","public":false,"file_size_limit":26214400,"allowed_mime_types":["application/pdf","image/jpeg","image/png","image/webp","image/heic","image/heif","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/zip","text/plain","audio/mpeg"]}]
+políticas: [{"policyname":"materiais_apagar","cmd":"DELETE","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND ((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))))"},{"policyname":"materiais_enviar","cmd":"INSERT","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND ((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))))"},{"policyname":"materiais_ler","cmd":"SELECT","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND (((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))) OR eh_equipe()))"}]
+arquivos na pasta (ficha/contrato/datas): [{"sub":"contratos","count":17}]
+erros de envio no diário (24 h): []
+envios de arquivo que deram certo (24 h): [{"count":0}]
+envio ficha_fotos/foto.png (image/png): 200 {"Key":"materiais/<id>/ficha_fotos/1796907860349-foto.png","Id":"<id>","version":"<id>"}
+envio ficha_rider/rider.pdf (application/pdf): 200 {"Key":"materiais/<id>/ficha_rider/1796907860650-rider.pdf","Id":"<id>","version":"<id>"}
+envio ficha_fotos/foto.jpg (image/jpeg): 200 {"Key":"materiais/<id>/ficha_fotos/1796907860862-foto.jpg","Id":"<id>","version":"<id>"}
+listar ficha_fotos: 200 (2 arquivo(s))
+arquivos de teste apagados: 200
+conta de teste apagada: true
+
+===== prd =====
+pasta: [{"id":"materiais","public":false,"file_size_limit":26214400,"allowed_mime_types":["application/pdf","image/jpeg","image/png","image/webp","image/heic","image/heif","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","application/zip","text/plain","audio/mpeg"]}]
+políticas: [{"policyname":"materiais_apagar","cmd":"DELETE","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND ((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))))"},{"policyname":"materiais_enviar","cmd":"INSERT","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND ((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))))"},{"policyname":"materiais_ler","cmd":"SELECT","roles":"{authenticated}","regra":"((bucket_id = 'materiais'::text) AND (((storage.foldername(name))[1] IN ( SELECT (auth.uid())::text AS uid\nUNION ALL\n SELECT (r.r)::text AS r\n   FROM meus_representados() r(r))) OR eh_equipe()))"}]
+arquivos na pasta (ficha/contrato/datas): []
+erros de envio no diário (24 h): [{"acao":"erro_servidor","msg":"Bucket not found","count":4},{"acao":"falha_chamada","msg":null,"count":4}]
+envios de arquivo que deram certo (24 h): [{"count":0}]
+envio ficha_fotos/foto.png (image/png): 200 {"Key":"materiais/<id>/ficha_fotos/1796907868835-foto.png","Id":"<id>","version":"<id>"}
+envio ficha_rider/rider.pdf (application/pdf): 200 {"Key":"materiais/<id>/ficha_rider/1796907869086-rider.pdf","Id":"<id>","version":"<id>"}
+envio ficha_fotos/foto.jpg (image/jpeg): 200 {"Key":"materiais/<id>/ficha_fotos/1796907869300-foto.jpg","Id":"<id>","version":"<id>"}
+listar ficha_fotos: 200 (2 arquivo(s))
+arquivos de teste apagados: 200
+conta de teste apagada: true
