@@ -481,6 +481,8 @@ const TQConta = (() => {
       async autoavaliacao() { const p = eu(); if (!p) return []; const m = db.autoav || {}; return Object.keys(m).filter((u) => p.tipo === "adm" || u === p.id).map((user_id) => ({ user_id, liberado_em: m[user_id] })); },
       async liberarAutoavaliacao(uid, sim) { if (eu().tipo !== "adm") throw new Error("Só a administração libera a autoavaliação."); db.autoav ||= {}; if (sim) { if (db.usuarios[uid]?.perfil.tipo !== "equipe") throw new Error("Só para a equipe."); db.autoav[uid] = agora(); } else delete db.autoav[uid]; gravar(); },
       async candidaturas() { const p = eu(); if (!(p?.tipo === "adm" || (p?.tipo === "equipe" && (!p.areas?.length || p.areas.includes("operacoes") || p.areas.includes("marketing"))))) throw new Error("Só Operações, Marketing e a administração veem as candidaturas."); return [...(db.cand || [])].sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em))); },
+      async candArtistas() { const p = eu(); if (!(p?.tipo === "adm" || (p?.tipo === "equipe" && (!p.areas?.length || p.areas.includes("agenda") || p.areas.includes("marketing"))))) throw new Error("Só Agenda, Marketing e a administração veem os candidatos."); return [...(db.candArt || [])].sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em))); },
+      async atualizarCandArtista(id, mud) { const p = eu(); if (!(p?.tipo === "adm" || (p?.tipo === "equipe" && (!p.areas?.length || p.areas.includes("agenda"))))) throw new Error("Só a Agenda muda a fila de artistas."); const x = (db.candArt || []).find((y) => y.id === id); if (!x) throw new Error("Inscrição não encontrada."); if (mud.status) x.status = mud.status; if ("nota" in mud) x.nota = mud.nota; x.atualizado_em = agora(); x.atualizado_por = db.sessao; gravar(); },
       async atualizarCandidatura(id, mud) { const x = (db.cand || []).find((y) => y.id === id); if (!x) throw new Error("Candidatura não encontrada."); if (mud.status) x.status = mud.status; if ("nota" in mud) x.nota = mud.nota; x.atualizado_em = agora(); x.atualizado_por = db.sessao; gravar(); },
       async definirAreas(pid, areas) { if (eu().tipo !== "adm") throw new Error("Só a administração define as áreas da equipe."); const u = db.usuarios[pid]; if (u && ["equipe", "adm"].includes(u.perfil.tipo)) u.perfil.areas = areas.length ? areas : null; gravar(); },
       async definirCombinados(cid, cb) { exigeEquipe(); Object.values(db.casas).find((y) => y.id === cid).combinados = cb; gravar(); },
@@ -928,6 +930,8 @@ const TQConta = (() => {
       async definirAreas(conta, areas) { ok(await sb.rpc("definir_areas", { conta, novas: areas })); },
       async candidaturas() { const r = await sb.from("candidaturas_casas").select("*").order("criado_em", { ascending: false }).limit(1000); if (r.error && /candidaturas_casas/.test(r.error.message || "")) return []; return ok(r); },
       async atualizarCandidatura(id, mud) { ok(await sb.from("candidaturas_casas").update(mud).eq("id", id)); },
+      async candArtistas() { const r = await sb.from("candidaturas_artistas").select("*").order("criado_em", { ascending: false }).limit(1000); if (r.error && /candidaturas_artistas/.test(r.error.message || "")) return []; return ok(r); },
+      async atualizarCandArtista(id, mud) { ok(await sb.from("candidaturas_artistas").update(mud).eq("id", id)); },
       async autoavaliacao() { const r = await sb.from("autoavaliacao").select("user_id,liberado_em"); if (r.error && /autoavaliacao/.test(r.error.message || "")) return []; return ok(r); },
       async liberarAutoavaliacao(uid, sim) { ok(sim ? await sb.from("autoavaliacao").insert({ user_id: uid }) : await sb.from("autoavaliacao").delete().eq("user_id", uid)); },
       async semanal() { const f = (b) => (ATU ? b.eq("user_id", ATU) : b); const r = await f(sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias,cidade")); return ok(r.error && /cidade/.test(r.error.message || "") ? await f(sb.from("disponibilidade_semanal").select("casa_ref,user_id,dias")) : r); },
@@ -1027,7 +1031,7 @@ const TQConta = (() => {
     // Equipe e adm sempre abrem o pacote interno, mesmo que a conta tenha vindo de um vínculo antigo de artista/casa.
     // Código colado e ainda não confirmado pela adm também abre as métricas (é o mesmo que entrar pelo código).
     const cod = await codP.catch(() => null);
-    S.pac = null; S.eq = null; S.autoav = undefined; S.cand = undefined; S.hub = null; S.campAbertas = null; S.campForm = null; S.tri = null; S.eqcEd = null; S.triEd = null; S.disp = undefined; S.fichaPedido = false; S.sub = {}; S.meusEmp = undefined; S.empLinks = undefined;   // nada da conta anterior fica na tela
+    S.pac = null; S.eq = null; S.autoav = undefined; S.cand = undefined; S.candArt = undefined; S.hub = null; S.campAbertas = null; S.campForm = null; S.tri = null; S.eqcEd = null; S.triEd = null; S.disp = undefined; S.fichaPedido = false; S.sub = {}; S.meusEmp = undefined; S.empLinks = undefined;   // nada da conta anterior fica na tela
     if (cod) {
       // O pacote precisa ser do mesmo tipo da conta (conta rebaixada não continua vendo o painel antigo).
       const pac = await pacP; if (pac && S.conta?.perfil.id === perfil.id && pac.perfil === perfil.tipo) S.pac = pac;
@@ -1151,10 +1155,10 @@ const TQConta = (() => {
   const GRUPOS_EQ = {
     g_hoje: ["Início", [["inicio", "Para você"], ["hoje", "Para você"], ["acompanhamento", "Acompanhamento"], ["feito", "Seu histórico"], ["evolucao", "Sua evolução"], ["geral", "A rede"], ["painel", "Painel da operação"], ["funil", "Funil de eventos"], ["operacao", "Operação"]]],
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
-    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
+    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
-    g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["demanda", "Demanda"]]],
+    g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["demanda", "Demanda"]]],
     g_adm: ["Administração", [["estrategia", "O que está dando certo"], ["rodada_design", "Rodada de design"], ["plano_dezembro", "Plano de dezembro"], ["pessoas", "Pessoas"], ["prontidao", "Prontidão"], ["relatos", "Relatos"], ["piloto", "Casas a convidar"], ["desempenho", "Desempenho da equipe"], ["historico", "Histórico de alterações"], ["acessos", "Acessos"]]],
   };
   // Fichas dos artistas (handoff, 01/12/2026): toda a equipe lê; CPF/RG/banco só a Agenda e a administração.
@@ -1170,6 +1174,7 @@ const TQConta = (() => {
     const pac = S.pac ? PERFIS[S.pac.perfil].abas.map(([k]) => k) : [];
     // "Comece por aqui" é da administração e da equipe sem área; "Para você", de quem tem área (Gui, Isa, Bruno). "Seu histórico", de todos.
     return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (k !== "empresarios" || temArea("agenda")) && (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "preocupacao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
+      && (k !== "candidatos_art" || (g === "g_artistas" ? temArea("agenda") : (temArea("marketing") && !temArea("agenda"))))
       && (g !== "g_campanhas" || k !== "candidatas" || ((S.conta?.perfil.areas || []).includes("marketing") && !(S.conta?.perfil.areas || []).includes("operacoes") && S.conta?.perfil.tipo !== "adm")) && (k !== "inicio" || !comAreas()) && (k !== "hoje" || comAreas()) && (!["desempenho", "piloto"].includes(k) || S.conta?.perfil.tipo === "adm") && (k !== "evolucao" || (S.conta?.perfil.tipo === "equipe" && (carregarAutoav(), autoavLiberada(S.conta.perfil.id)))));
   }
   function telaGrupo(g) {
@@ -3048,6 +3053,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     desempenho() { return telaDesempenho(); },
     piloto() { return telaPiloto(); },
     candidatas() { return telaCandidatas(); },
+    candidatos_art() { return telaCandArtistas(); },
     evolucao() { return telaEvolucao(); },
     acompanhamento() {
       const E = S.eq; if (!E) { carregarEquipe(); return carregando("o acompanhamento"); }
@@ -4886,6 +4892,76 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       <h2>Fila · ${ab.length}</h2>${ab.length ? `<div class="list">${ab.map(card).join("")}</div>` : vazio("Nenhuma candidata na fila ainda", "Quando a página for divulgada, as inscrições aparecem aqui já com o parecer.")}
       ${c.length ? dobra("cand-c", `Fora do perfil e descartadas (${c.length})`, "guardadas para conhecer o mercado", `<div class="list">${c.map(card).join("")}</div>`) : ""}`;
   }
+  // "Seja artista de abertura" (pedido da Marina e do Bruno, 10/12/2026): fila dos artistas que se inscreveram para abrir as
+  // próximas datas. Quem trabalha a fila é a Agenda (Isa): ouve, chama no WhatsApp e convida para o portal. Marketing (Bruno)
+  // acompanha para saber qual canal trouxe gente. A nota A/B/C só ORDENA a fila: quem decide é quem ouve.
+  const ORDEM_ST_ART = { nova: 0, chamar: 1, talvez: 2, convidada: 3, nao_agora: 4 };
+  const NOME_ST_ART = { nova: "Nova", chamar: "Chamar", talvez: "Talvez", convidada: "Convidada", nao_agora: "Não agora" };
+  function carregarCandArt() { if (S.candArt !== undefined) return; S.candArt = null; api.candArtistas().then((r) => { S.candArt = r || []; render(); }).catch((e) => { S.candArt = { erro: traduz(e.message || "") }; render(); }); }
+  const CANAIS_ART = [["Instagram (feed)", "instagram", "social", "aberturas"], ["Instagram (stories)", "instagram", "stories", "aberturas"], ["Grupos de WhatsApp de músicos", "whatsapp", "comunidade", "aberturas"],
+    ["Artistas da rede indicando", "indicacao", "boca-a-boca", "aberturas"], ["Campanha paga", "meta", "pago", "aberturas"], ["E-mail para a base", "email", "base", "aberturas"]];
+  function linksSejaArtista(aberto) {
+    const link = new URL("seja-artista.html", location.href.replace(/#.*$/, "").replace(/[?].*$/, "")).href;
+    return dobra("candart-links", "Links para divulgar: Seja artista de abertura", "um link por canal, para saber de onde veio cada inscrição", `<p class="muted" style="font-size:13px">Página pública: <a href="${esc(link)}" target="_blank" rel="noopener">${esc(link)}</a>. Para mostrar só as datas de uma cidade, acrescente <b>&amp;cidade=Campinas</b> (troque a cidade).</p><ul class="passos md-lista">${CANAIS_ART.map(([n, src, med, camp]) => { const l = `${link}?utm_source=${src}&utm_medium=${med}&utm_campaign=${camp}`; return `<li><b>${esc(n)}</b><br><span style="font-size:13px;word-break:break-all">${esc(l)}</span></li>`; }).join("")}</ul>`, { aberta: !!aberto });
+  }
+  function telaCandArtistas() {
+    if (!(temArea("agenda") || temArea("marketing"))) return `<div class="alert"><b>Esta tela é da Agenda e do Marketing.</b></div>`;
+    carregarCandArt(); if (S.candArt === null) return carregando("os inscritos");
+    if (S.candArt?.erro) return `<div class="alert crit"><b>Não foi possível carregar.</b>${esc(S.candArt.erro)}</div>`;
+    const C = window.TQCandArtista, R = (k, v) => C.rotulo(k, v), lista = S.candArt, B = basesPub(), opera = temArea("agenda");
+    const ordenar = (xs) => [...xs].sort((a, b) => (ORDEM_ST_ART[a.status] ?? 9) - (ORDEM_ST_ART[b.status] ?? 9) || a.faixa.localeCompare(b.faixa) || b.score - a.score);
+    const quando = (iso) => { const d = Math.round((Date.now() - Date.parse(iso)) / 864e5); return d <= 0 ? "hoje" : d === 1 ? "ontem" : `há ${d} dias`; };
+    const origemTxt = (o = {}) => [o.utm_source, o.utm_medium, o.ref && "indicação: " + o.ref, o.canal, o.cidade].filter(Boolean).join(" · ") || o.referrer || "direto";
+    const url = (v) => { const t = String(v || "").trim(); if (!t) return ""; if (/^https?:\/\//i.test(t)) return t; if (/^@?[\w.]{2,30}$/.test(t)) return "https://instagram.com/" + t.replace(/^@/, ""); return /\./.test(t) ? "https://" + t : ""; };
+    const lnk = (rot, v) => { const u = url(v); return v ? (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(rot)}</a>` : `${esc(rot)}: ${esc(v)}`) : ""; };
+    const card = (x) => { const d = x.dados || {}, arr = (v) => (Array.isArray(v) ? v : []), wa = soDigitos(d.whatsapp || ""), datas = arr(d.datas).map((v) => String(v).split("|")[1] || v);
+      const base = B ? C.naBase(d, B) : null, primeiro = String(d.nome || "").split(" ")[0];
+      const msg = `Oi, ${primeiro}! Aqui é a Isa, da agenda do Tranquilo. Ouvi o som de ${d.nome_artistico} e gostei! ${datas.length ? `Vi que você topa abrir ${datas.join(", ")}.` : "Temos datas de abertura chegando."} Podemos conversar para combinar?`;
+      const respostas = [["Estilo", d.generos], ["Formação", R("formacao", d.formacao)], ["Já abriu shows", R("abertura", d.abertura)], ["Público dos shows", R("publico", d.publico)],
+        ["Pode tocar em", arr(d.cidades).map((v) => R("cidades", v)).join(", ")], ["Quer abrir", datas.join(" · ")], ["Dias livres", arr(d.dias).map((v) => R("dias", v)).join(", ")],
+        ["Quem preencheu", R("quem", d.quem)], ["Mensagem", d.mensagem]].filter(([, v]) => v);
+      const pa = C.parecer(d, { faixa: x.faixa, alertas: x.alertas || [], naRede: C.pontuar(d).naRede });
+      return `<details class="card" data-dobra="candart:${esc(x.id)}"${S.dobras?.["candart:" + x.id] ? " open" : ""}><summary><span class="badge ${x.faixa === "A" ? "b-good" : x.faixa === "B" ? "b-warn" : ""}">${esc(C.CLASSE[x.faixa]?.nome || x.faixa)}</span> <b>${esc(d.nome_artistico || "")}</b> <span class="muted">· ${esc(d.cidade_uf || "")} · ${esc(R("formacao", d.formacao) || "")}${datas.length ? " · quer abrir " + datas.length + (datas.length === 1 ? " data" : " datas") : ""} · ${quando(x.criado_em)} · ${esc(NOME_ST_ART[x.status] || x.status)}</span>${base ? ` <span class="badge">já na base</span>` : ""}</summary>
+        ${(x.alertas || []).length ? `<div class="alert crit" style="margin:8px 0"><b>Atenção</b>${(x.alertas || []).map(esc).join(" ")}</div>` : ""}
+        ${base ? `<div class="alert" style="margin:8px 0"><b>Já está na base do Notion</b>${esc(base.nome || "")}${base.instagram ? " · " + esc(base.instagram) : ""}. Veja o histórico em Base de artistas antes de chamar.</div>` : ""}
+        <div style="margin:8px 0"><p style="margin:0 0 4px"><b>Parecer${x.parecer_ia ? " (IA)" : ""}:</b> ${esc(x.parecer_ia || pa.resumo)}</p>${x.parecer_ia ? "" : `${pa.aFavor.length ? `<p style="font-size:14px;margin:2px 0">✓ ${pa.aFavor.map(esc).join(" ")}</p>` : ""}${pa.atencao.length ? `<p style="font-size:14px;margin:2px 0">⚠ ${pa.atencao.map(esc).join(" ")}</p>` : ""}`}</div>
+        <p style="font-size:15px;margin:6px 0"><b>Ouvir:</b> ${[lnk("vídeo ao vivo", d.video), lnk("Spotify", d.spotify), lnk("Instagram", d.instagram)].filter(Boolean).join(" · ") || "nenhum link"}</p>
+        <p style="font-size:14px;margin:6px 0"><b>${esc(d.nome || "")}</b> · WhatsApp: <b>${esc(d.whatsapp || "–")}</b> · e-mail: <b>${esc(d.email || "–")}</b> · origem: ${esc(origemTxt(x.origem))}</p>
+        <div class="tbl-wrap" style="overflow-x:auto"><table class="tbl"><tbody>${respostas.map(([r, v]) => `<tr><td style="width:28%"><b>${esc(r)}</b></td><td>${esc(String(v))}</td></tr>`).join("")}</tbody></table></div>
+        ${opera ? `<div class="barra-acoes" style="margin-top:8px"><a class="btn sm pri" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Chamar no WhatsApp</a>
+          <button class="btn sm" data-candart-convidar="${esc(x.id)}">Convidar para o portal (ficha já preenchida)</button>
+          <label style="font-size:14px">Status <select data-candart-status="${esc(x.id)}">${Object.entries(NOME_ST_ART).map(([v, t]) => `<option value="${v}"${x.status === v ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
+        <label class="fcampo" style="margin-top:8px"><b>Nota interna</b><textarea data-candart-nota="${esc(x.id)}" rows="2" maxlength="2000">${esc(x.nota || "")}</textarea></label>
+        <button class="btn sm" data-candart-salvar-nota="${esc(x.id)}">Salvar a nota</button>` : `<p class="muted" style="font-size:13px;margin:8px 0 0">Status: <b>${esc(NOME_ST_ART[x.status] || x.status)}</b>. Quem ouve, chama e muda o status é a Agenda (Isa).</p>`}</details>`; };
+    const ab = ordenar(lista.filter((x) => x.faixa !== "C" && x.status !== "nao_agora")), c = ordenar(lista.filter((x) => x.faixa === "C" || x.status === "nao_agora"));
+    const conta = (f) => lista.filter(f).length, porOrigem = {}, porCidade = {}, porData = {};
+    for (const x of lista) { const o = x.origem?.utm_source ? x.origem.utm_source + (x.origem.utm_medium === "stories" ? " (stories)" : "") : (x.origem?.ref ? "indicação" : "direto"); porOrigem[o] = (porOrigem[o] || 0) + 1;
+      for (const cd of (Array.isArray(x.dados?.cidades) ? x.dados.cidades : [])) porCidade[cd] = (porCidade[cd] || 0) + 1;
+      for (const dt of (Array.isArray(x.dados?.datas) ? x.dados.datas : [])) { const r = String(dt).split("|")[1] || dt; porData[r] = (porData[r] || 0) + 1; } }
+    const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k2, v]) => `${esc(k2)} (${v})`).join(" · ") || "–";
+    const num = (v, rot) => `<div class="dsp-num"><b>${v}</b><span>${rot}</span></div>`;
+    return `<div class="tag">${opera ? "Agenda" : "Marketing"} · captação de aberturas</div><h1>Inscritos para abrir as próximas datas</h1>
+      <p class="sub">Artistas que se inscreveram pela página "Seja artista de abertura", já com os links para ouvir. A fila vem na ordem de quem tem mais material e encaixa nas datas; quem decide é quem ouve. Os que não mandaram nada para ouvir ficam guardados embaixo.</p>
+      <div class="dsp-grid">${num(lista.length, "inscrições")}${num(conta((x) => x.faixa === "A"), "ouvir primeiro")}${num(conta((x) => x.faixa === "B"), "vale ouvir")}${num(conta((x) => x.status === "chamar"), "para chamar")}${num(conta((x) => x.status === "convidada"), "convidados")}${num(conta((x) => !!(B && C.naBase(x.dados || {}, B))), "já na base")}</div>
+      ${dobra("candart-intel", "De onde vêm e o que pedem", "canais, cidades e datas mais pedidas", `<ul class="passos md-lista"><li><b>Canais:</b> ${top(porOrigem)}</li><li><b>Cidades:</b> ${top(porCidade)}</li><li><b>Datas mais pedidas:</b> ${top(porData)}</li></ul>`)}
+      ${linksSejaArtista(!opera)}
+      <h2>Fila · ${ab.length}</h2>${ab.length ? `<div class="list">${ab.map(card).join("")}</div>` : vazio("Nenhum inscrito na fila ainda", "Quando a página for divulgada, as inscrições aparecem aqui já com os links para ouvir.")}
+      ${c.length ? dobra("candart-c", `Guardados e "não agora" (${c.length})`, "sem material para ouvir ou fora do momento", `<div class="list">${c.map(card).join("")}</div>`) : ""}`;
+  }
+  // Inscrito → convite com a Ficha do artista já preenchida (o que ele contou na inscrição vai junto).
+  function abrirConviteCandArtista(x) {
+    const d = x.dados || {}, [cid, uf] = String(d.cidade_uf || "").split("/").map((s) => s.trim());
+    const cidades = (Array.isArray(d.cidades) ? d.cidades : []).filter((c) => c !== "outra");
+    const IDX = { dom: 0, seg: 1, ter: 2, qua: 3, qui: 4, sex: 5, sab: 6 }, dias = (Array.isArray(d.dias) ? d.dias : []).map((v) => IDX[v]).filter((v) => v != null);
+    const ehYt = /youtu\.?be/i.test(d.video || ""), ehSp = /spotify/i.test(d.spotify || "");
+    const campos = Object.fromEntries([["nome_artistico", d.nome_artistico], ["cidade_base", cid], ["estado", (uf || "").toUpperCase().slice(0, 2)], ["cidades_interesse", cidades.length ? cidades : null],
+      ["formacao", d.formacao], ["instagram", d.instagram], [ehSp ? "spotify" : "outro_link", d.spotify], [ehYt ? "youtube" : (ehSp || !d.spotify ? "outro_link" : null), d.video], ["generos", d.generos], ["whatsapp", d.whatsapp],
+      ["formato_interesse", "descubra"]].filter(([k, v]) => k && v != null && String(v).trim() !== ""));
+    S.ppForm = { tipo: "artista", conta: null, nome: d.nome_artistico || "", dados: {}, campos, incluir: Object.keys(campos),
+      disp: (cidades.length ? cidades : [cid || null]).map((c) => ({ cidade: c, dias })), motivo: "É o que você nos contou na inscrição \"Seja artista de abertura\". Confira e ajuste o que precisar.",
+      email: String(d.email || "").toLowerCase(), whatsapp: d.whatsapp || "", falta: [] };
+    desenharFormProposta();
+  }
   function telaDesempenho() {
     if (S.conta?.perfil.tipo !== "adm") return `<div class="alert"><b>Só a administração vê esta tela.</b></div>`;
     const E = S.eq; if (!E) { carregarEquipe(); return carregando("o desempenho da equipe"); }
@@ -6008,6 +6084,8 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       await acao(fok, async () => { for (const it of itens) await api.marcar(evId, it, true); TQDiario.registrar("fechou_data", { papel, n: itens.length }); S.fecharPend = null; const y = scrollY; S.eq.chk = await api.checklistTodos(); render(); scrollTo(0, y); }, { ok: `Data fechada: ${itens.length} ${itens.length === 1 ? "passo marcado" : "passos marcados"} como feito.` });
       return;
     }
+    const cav = t.closest("[data-candart-convidar]"); if (cav) { const x = (S.candArt || []).find((c) => c.id === cav.dataset.candartConvidar); if (x) abrirConviteCandArtista(x); return; }
+    const can = t.closest("[data-candart-salvar-nota]"); if (can) { const id = can.dataset.candartSalvarNota, nota = document.querySelector(`[data-candart-nota="${id}"]`)?.value || ""; await acao(can, async () => { await api.atualizarCandArtista(id, { nota }); S.candArt = undefined; }, { ok: "Nota salva." }); render(); return; }
     const ccv = t.closest("[data-cand-convidar]"); if (ccv) { const x = (S.cand || []).find((c) => c.id === ccv.dataset.candConvidar); if (x) abrirConviteCandidata(x); return; }
     const csn = t.closest("[data-cand-salvar-nota]"); if (csn) { const id = csn.dataset.candSalvarNota, nota = document.querySelector(`[data-cand-nota="${id}"]`)?.value || ""; await acao(csn, async () => { await api.atualizarCandidatura(id, { nota }); S.cand = undefined; }, { ok: "Nota salva." }); render(); return; }
     const pil = t.closest("[data-piloto]"); if (pil) { const n = pil.dataset.piloto, xs = lerPiloto().filter((x) => x !== n); if (pil.checked) xs.push(n); gravarPiloto(xs); render(); return; }
@@ -6546,6 +6624,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     if (t.id === "histFiltro") { S.histFiltro = t.value; render(); return; }
     if (t.id === "faFiltro") { (S.faf ||= { q: "", filtro: "" }).filtro = t.value; render(); }
+    if (t.dataset?.candartStatus) { const id = t.dataset.candartStatus, status = t.value; t.disabled = true; api.atualizarCandArtista(id, { status }).then(() => { S.candArt = undefined; render(); }).catch((e) => { t.disabled = false; alert(traduz(e.message || "Não foi possível salvar.")); }); return; }
     if (t.dataset?.candStatus) { const id = t.dataset.candStatus, status = t.value; t.disabled = true; api.atualizarCandidatura(id, { status }).then(() => { S.cand = undefined; render(); }).catch((e) => { t.disabled = false; alert(traduz(e.message || "Não foi possível salvar.")); }); return; }
     if (t.id === "cvTipo") { S.convRasc = { nome: $("#cvNome")?.value || "", email: $("#cvEmail")?.value || "", wa: $("#cvWa")?.value || "" }; S.convTipo = t.value; S.convPre = null; render(); return; }
     if (t.id === "cvVinc") { const nome = t.value.split("|")[1] || "", n = $("#cvNome"); if (n && !n.value) n.value = nome; return; }

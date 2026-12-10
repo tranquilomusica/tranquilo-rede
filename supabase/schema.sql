@@ -4298,3 +4298,128 @@ do $$ begin
   end if;
 exception when others then raise notice 'Storage sem permissão para as políticas do empresário: rode supabase/armazenamento.sql no SQL Editor (%).', sqlerrm;
 end $$;
+
+-- =====================================================================
+-- v43: "Seja artista de abertura" (pedido da Marina e do Bruno, 10/12/2026). Mesma ideia do "Seja uma casa parceira" (v38–v40):
+-- formulário público, sem login, nota A/B/C (a mesma régua de src/candidatura-artista.js) que só ORDENA a fila. Quem não tem
+-- conta só ENVIA (enviar_candidatura_artista); trabalhar a fila é da Agenda (Isa) e da adm; Marketing (Bruno) acompanha. Idempotente.
+-- =====================================================================
+create table if not exists candidaturas_artistas (
+  id uuid primary key default gen_random_uuid(),
+  criado_em timestamptz not null default now(),
+  dados jsonb not null check (jsonb_typeof(dados) = 'object' and pg_column_size(dados) < 20000),
+  origem jsonb not null default '{}' check (jsonb_typeof(origem) = 'object' and pg_column_size(origem) < 2000),
+  cidade text,
+  score int not null default 0,
+  faixa text not null default 'C' check (faixa in ('A', 'B', 'C')),
+  motivos jsonb not null default '[]',
+  alertas jsonb not null default '[]',
+  status text not null default 'nova' check (status in ('nova', 'chamar', 'talvez', 'nao_agora', 'convidada')),
+  nota text check (nota is null or length(nota) <= 2000),
+  atualizado_por uuid references perfis (id) on delete set null,
+  atualizado_em timestamptz,
+  notion_page text,
+  notion_em timestamptz,
+  parecer_ia text check (parecer_ia is null or length(parecer_ia) <= 3000)
+);
+create index if not exists cand_art_fila on candidaturas_artistas (status, faixa, score desc);
+alter table candidaturas_artistas enable row level security;
+revoke all on candidaturas_artistas from anon, authenticated;
+grant select, update on candidaturas_artistas to authenticated;
+drop policy if exists candart_ler on candidaturas_artistas;
+create policy candart_ler on candidaturas_artistas for select using (tem_area('agenda') or tem_area('marketing'));
+drop policy if exists candart_trabalhar on candidaturas_artistas;
+create policy candart_trabalhar on candidaturas_artistas for update using (tem_area('agenda')) with check (tem_area('agenda'));
+drop trigger if exists trg_auditoria on candidaturas_artistas;
+create trigger trg_auditoria after insert or update or delete on candidaturas_artistas for each row execute function registrar_auditoria();
+-- Só status e nota mudam depois de enviada; link do Notion e parecer da IA só o processo do servidor grava.
+drop trigger if exists trg_proteger_candidatura on candidaturas_artistas;
+create trigger trg_proteger_candidatura before update on candidaturas_artistas for each row execute function proteger_candidatura();
+
+-- Régua v1 (espelho de src/candidatura-artista.js: mudar nos dois). Sem link para ouvir → C; soma até 100; A ≥ 60, B ≥ 40.
+create or replace function pontuar_candidatura_artista(d jsonb) returns jsonb
+language plpgsql immutable set search_path = public as $$
+declare p int := 0; m jsonb := '[]'; a jsonb := '[]'; n int; cid text; rede boolean;
+  cids jsonb := coalesce(d -> 'cidades', '[]'); datas jsonb := coalesce(d -> 'datas', '[]');
+  tem_v boolean := btrim(coalesce(d ->> 'video', '')) <> ''; tem_s boolean := btrim(coalesce(d ->> 'spotify', '')) <> '';
+  tem_i boolean := btrim(coalesce(d ->> 'instagram', '')) <> '';
+begin
+  if jsonb_typeof(cids) <> 'array' then cids := '[]'; end if; if jsonb_typeof(datas) <> 'array' then datas := '[]'; end if;
+  if not (tem_v or tem_s or tem_i) then a := a || to_jsonb('Não mandou nenhum link para ouvir (vídeo, Spotify ou Instagram).'::text); end if;
+  if tem_v then p := p + 25; m := m || to_jsonb('+25 vídeo ao vivo'::text); end if;
+  if tem_s then p := p + 10; m := m || to_jsonb('+10 Spotify'::text); end if;
+  if tem_i then p := p + 5; m := m || to_jsonb('+5 Instagram'::text); end if;
+  n := case d ->> 'abertura' when 'varias' then 15 when 'algumas' then 10 when 'nao' then 3 else 0 end;
+  if n > 0 then p := p + n; m := m || to_jsonb('+' || n || ' já abriu shows'); end if;
+  n := case d ->> 'publico' when '150-500' then 15 when '500+' then 15 when '50-150' then 12 when 'ate50' then 5 when 'comecando' then 2 else 0 end;
+  if n > 0 then p := p + n; m := m || to_jsonb('+' || n || ' público dos shows'); end if;
+  cid := unaccent_simples(split_part(coalesce(d ->> 'cidade_uf', ''), '/', 1));
+  rede := cid <> '' and exists (select 1 from unnest(array['são paulo','belo horizonte','rio de janeiro','brasília','curitiba','florianópolis','porto alegre',
+    'campinas','santos','santo andré','sorocaba','itajaí','salvador','recife']) c where unaccent_simples(c) = cid);
+  if rede then p := p + 10; m := m || to_jsonb('+10 mora numa cidade da rede'::text); end if;
+  if exists (select 1 from jsonb_array_elements_text(cids) x where x <> 'outra') then p := p + 10; m := m || to_jsonb('+10 pode tocar em cidades da rede'::text); end if;
+  if jsonb_array_length(datas) > 0 then p := p + 10; m := m || to_jsonb('+10 quer abrir uma das próximas datas'::text); end if;
+  n := case d ->> 'formacao' when 'solo' then 8 when 'duo' then 8 when 'trio' then 5 when 'banda' then 2 else 0 end;
+  if n > 0 then p := p + n; m := m || to_jsonb('+' || n || ' formação'); end if;
+  p := least(100, p);
+  return jsonb_build_object('score', p, 'faixa', case when jsonb_array_length(a) > 0 then 'C' when p >= 60 then 'A' when p >= 40 then 'B' else 'C' end,
+    'motivos', m, 'alertas', a, 'rede', rede);
+end $$;
+
+-- Envio público (sem conta): grava só os campos do formulário (com tamanho), limita abuso (mesmo WhatsApp: 1 por hora;
+-- total: 300 por dia) e devolve só um "recebido".
+create or replace function enviar_candidatura_artista(d jsonb, o jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare wa text; r jsonb; novo uuid; k text; lim int; v jsonb; limpo jsonb := '{}'; orig jsonb := '{}';
+  textos constant jsonb := '{"nome_artistico": 120, "cidade_uf": 120, "generos": 200, "instagram": 200, "spotify": 300, "video": 300,
+    "nome": 120, "whatsapp": 30, "email": 200, "mensagem": 2000, "privacidade": 5, "formacao": 40, "abertura": 40, "publico": 40, "quem": 40}';
+  listas constant text[] := array['cidades', 'dias', 'datas'];
+  chaves_origem constant text[] := array['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'ref', 'canal', 'cidade', 'referrer'];
+begin
+  if d is null or jsonb_typeof(d) <> 'object' or pg_column_size(d) > 20000 then raise exception 'Formulário inválido.'; end if;
+  for k, lim in select key, value::int from jsonb_each_text(textos) loop
+    v := d -> k;
+    if jsonb_typeof(v) in ('string', 'number') and btrim(v #>> '{}') <> '' then limpo := limpo || jsonb_build_object(k, left(btrim(v #>> '{}'), lim)); end if;
+  end loop;
+  foreach k in array listas loop
+    if d ? k then
+      v := d -> k;
+      limpo := limpo || jsonb_build_object(k, coalesce((select jsonb_agg(left(e.x #>> '{}', 60) order by e.i)
+        from jsonb_array_elements(case when jsonb_typeof(v) = 'array' then v else '[]'::jsonb end) with ordinality as e(x, i)
+        where jsonb_typeof(e.x) = 'string' and e.i <= 16), '[]'::jsonb));
+    end if;
+  end loop;
+  d := limpo;
+  wa := regexp_replace(coalesce(d ->> 'whatsapp', ''), '\D', '', 'g');
+  if coalesce(d ->> 'nome_artistico', '') = '' or coalesce(d ->> 'cidade_uf', '') = '' or coalesce(d ->> 'nome', '') = '' or length(wa) < 10 then
+    raise exception 'Preencha nome artístico, cidade, seu nome e WhatsApp com DDD.';
+  end if;
+  if coalesce(d ->> 'video', '') = '' and coalesce(d ->> 'spotify', '') = '' and coalesce(d ->> 'instagram', '') = '' then
+    raise exception 'Mande pelo menos um link para a gente ouvir (vídeo, Spotify ou Instagram).';
+  end if;
+  if d ->> 'privacidade' is distinct from 'sim' then raise exception 'Para enviar, aceite o aviso de privacidade.'; end if;
+  if d ? 'email' then
+    if (d ->> 'email') !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]{2,}$' then raise exception 'Confira o e-mail.'; end if;
+    d := jsonb_set(d, '{email}', to_jsonb(lower(d ->> 'email')));
+  end if;
+  if exists (select 1 from candidaturas_artistas where regexp_replace(coalesce(dados ->> 'whatsapp', ''), '\D', '', 'g') = wa and criado_em > now() - interval '1 hour') then
+    raise exception 'Recebemos uma inscrição com este WhatsApp há pouco. Se quiser corrigir algo, fale com a gente.';
+  end if;
+  if (select count(*) from candidaturas_artistas where criado_em > now() - interval '1 day') >= 300 then
+    raise exception 'Muitas inscrições hoje. Tente de novo amanhã.';
+  end if;
+  if o is not null and jsonb_typeof(o) = 'object' then
+    foreach k in array chaves_origem loop
+      if jsonb_typeof(o -> k) = 'string' and btrim(o ->> k) <> '' then orig := orig || jsonb_build_object(k, left(btrim(o ->> k), 80)); end if;
+    end loop;
+  end if;
+  r := pontuar_candidatura_artista(d);
+  insert into candidaturas_artistas (dados, origem, cidade, score, faixa, motivos, alertas)
+  values (d, orig, left(split_part(d ->> 'cidade_uf', '/', 1), 120), (r ->> 'score')::int, r ->> 'faixa', r -> 'motivos', r -> 'alertas')
+  returning id into novo;
+  return jsonb_build_object('ok', true, 'id', novo);
+end $$;
+revoke all on function enviar_candidatura_artista(jsonb, jsonb) from public;
+grant execute on function enviar_candidatura_artista(jsonb, jsonb) to anon, authenticated;
+revoke all on function pontuar_candidatura_artista(jsonb) from public, anon;
+grant execute on function pontuar_candidatura_artista(jsonb) to authenticated;

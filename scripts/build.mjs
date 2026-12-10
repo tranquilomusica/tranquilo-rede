@@ -243,15 +243,15 @@ const publico = {
 await writeFile(path.join(DIST, 'public.json'), JSON.stringify(publico));
 // Base de conhecimento (títulos) e Método para todo mundo: artista, casa e equipe (pedido da Marina, 17/11/2026).
 await writeFile(path.join(DIST, 'referencia.json'), JSON.stringify({ base: baseOk, metodo }));
-for (const arq of ['index.html', 'config.js', 'diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js', 'seja-parceira.html', 'prototipo-empresario.html', 'cidades.json', 'bases.json', 'img', 'vendor']) await cp(path.join(RAIZ, 'src', arq), path.join(DIST, arq), { recursive: true });
+for (const arq of ['index.html', 'config.js', 'diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js', 'candidatura-artista.js', 'seja-parceira.html', 'seja-artista.html', 'prototipo-empresario.html', 'cidades.json', 'bases.json', 'img', 'vendor']) await cp(path.join(RAIZ, 'src', arq), path.join(DIST, arq), { recursive: true });
 // Versão nos scripts (?v=...): o navegador baixa de novo a cada publicação, em vez de usar o arquivo guardado.
-for (const pag of ['index.html', 'seja-parceira.html']) await writeFile(path.join(DIST, pag), (await readFile(path.join(DIST, pag), 'utf8')).replaceAll('__V__', Date.now().toString(36)));
+for (const pag of ['index.html', 'seja-parceira.html', 'seja-artista.html']) await writeFile(path.join(DIST, pag), (await readFile(path.join(DIST, pag), 'utf8')).replaceAll('__V__', Date.now().toString(36)));
 // Código minificado (07/12/2026, site lento no 4G): o mesmo código, sem espaços nem comentários, com nomes internos
 // curtos. Os nomes globais ficam (os arquivos conversam por eles). Sem o esbuild instalado, publica o código como está.
 try {
   const { transform } = await import('esbuild');
   let antes = 0, depois = 0;
-  for (const arq of ['diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js']) {
+  for (const arq of ['diario.js', 'regras.js', 'tour.js', 'campanha.js', 'equipe.js', 'modelos.js', 'operacao.js', 'historico.js', 'funil.js', 'propostas.js', 'prefichas.js', 'contrato.js', 'conta.js', 'candidatura.js', 'candidatura-artista.js']) {
     const f = path.join(DIST, arq), src = await readFile(f, 'utf8');
     const { code } = await transform(src, { minify: true, target: 'es2020', charset: 'utf8', legalComments: 'none' });
     antes += src.length; depois += code.length; await writeFile(f, code);

@@ -10,7 +10,7 @@ if [ -f src/config.prd.js ]; then
   mkdir -p dist/homolog && (cd dist && find . -maxdepth 1 -mindepth 1 ! -name homolog -exec cp -r {} homolog/ \;)
   cp src/config.prd.js dist/config.js
   mkdir -p dist/prd
-  for pag in index.html seja-parceira.html; do
+  for pag in index.html seja-parceira.html seja-artista.html; do
     alvo=$([ "$pag" = index.html ] && echo "" || echo "$pag")
     printf '<!doctype html><meta charset="utf-8"><title>Rede Tranquilo</title><meta name="robots" content="noindex"><script>location.replace("../%s"+location.search+location.hash)</script><a href="../%s">Abrir a Rede Tranquilo</a>\n' "$alvo" "$alvo" > "dist/prd/$pag"
   done
