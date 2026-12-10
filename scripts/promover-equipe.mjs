@@ -19,15 +19,17 @@ for (const [rot, arq] of [['homolog', 'config.js'], ['produção', 'config.prd.j
     const q = `begin; select set_config('tq.sistema', '1', true);
       update perfis p set tipo = 'equipe'::tipo_perfil, areas = '{${a}}'${nome ? `, nome = '${nome.replace(/'/g, "''")}'` : ''} from auth.users u
        where u.id = p.id and encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = '${h}' and p.tipo <> 'adm';
+      ${nome ? `update auth.users u set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('nome', '${nome.replace(/'/g, "''")}')
+       where encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = '${h}';` : ''}
       commit;
       select count(*)::int n from perfis p join auth.users u on u.id = p.id
-       where encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = '${h}' and p.tipo = 'equipe' and p.areas = '{${a}}';`;
+       where encode(extensions.digest(lower(u.email), 'sha256'), 'hex') = '${h}' and p.tipo = 'equipe' and p.areas = '{${a}}'${nome ? ` and p.nome = '${nome.replace(/'/g, "''")}'` : ''};`;
     const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, { method: 'POST', headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) });
     const t = await r.text();
     if (!r.ok) { falhou = true; console.log(`FALHA ${rot}: HTTP ${r.status} ${t.replace(/[^\s@"']+@[^\s@"']+/g, '[e-mail]').slice(0, 200)}`); continue; }
     const n = JSON.parse(t).at?.(-1)?.n ?? JSON.parse(t)[0]?.n;
     if (n !== 1) falhou = true;
-    console.log(`${n === 1 ? 'OK   ' : 'FALHA'} ${rot}: conta ${h.slice(0, 8)}… com ${a} (${n ?? 0})`);
+    console.log(`${n === 1 ? 'OK   ' : 'FALHA'} ${rot}: conta ${h.slice(0, 8)}… com ${a}${nome ? ` e nome "${nome}"` : ''} (${n ?? 0})`);
   }
 }
 if (falhou) process.exit(1);
