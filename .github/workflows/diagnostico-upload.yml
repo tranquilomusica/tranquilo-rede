@@ -1,0 +1,34 @@
+name: Diagnóstico do envio de arquivos
+
+# Roda quando o script muda na main ou à mão. Envio real com conta de artista temporária (apagada no fim),
+# em homolog e produção. Resultado (sem e-mail, sem chave) na branch diagnostico-upload; o log da execução é apagado.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/diagnostico-upload.mjs', '.github/workflows/diagnostico-upload.yml']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  diagnosticar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/diagnostico-upload.mjs > /dev/null
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      - name: Guardar resultado na branch diagnostico-upload
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cd /tmp/r
+          { printf 'resultado %s\nem %s\ncommit %s\n' "${{ job.status }}" "$(date -u +%FT%TZ)" "$GITHUB_SHA"; sed -E 's/[^[:space:]@"]+@[^[:space:]@"]+/[e-mail]/g' /tmp/diagnostico.txt 2>/dev/null; } > resultado.txt
+          git init -q -b diagnostico-upload && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado do diagnóstico"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" diagnostico-upload
