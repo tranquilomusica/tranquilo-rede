@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quer levar o Tranquilo pra sua cidade? · Seja uma casa parceira</title>
+<meta name="description" content="Transforme o potencial do seu espaço em novas oportunidades de receita através da música.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000201">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap">
+<style>
+/* Mesma identidade do portal da Rede (src/index.html): fundo quase preto, azul "cidade", âmbar "sol", Playfair + Lexend. */
+:root{color-scheme:dark;
+  --bg:#000201;--surface:#0b0c0f;--raised:#121318;--hover:#181a20;--line:#1d1f25;--line-2:#2c2f37;
+  --ink:#f4f5f7;--ink-2:#e2e5ea;--ink-3:#c3c8d1;
+  --city:#7c8ff3;--city-soft:rgba(124,143,243,.14);--sun:#f9b436;--sun-soft:rgba(249,180,54,.12);--erro:#ff8a7a;--erro-soft:rgba(255,138,122,.1);
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif;--sans:"Lexend Deca",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:16px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-bottom:110px}
+@media (min-width:960px){html{scroll-padding-bottom:0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--sans)}
+[hidden],.oculto{display:none!important}
+a{color:var(--city)}
+:focus-visible{outline:2px solid var(--city);outline-offset:3px}
+
+.pagina{max-width:1180px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left));
+  display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:960px){.pagina{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:start}}
+
+/* Cabeçalho da marca */
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 32px}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink-3);font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
+.tl{font-family:var(--serif);font-weight:900;font-size:30px;line-height:1;letter-spacing:-.02em;color:#fff}.tl i{font-style:normal;color:var(--city)}
+.tempo{font-size:13px;color:var(--ink-3);border:1px solid var(--line-2);border-radius:999px;padding:5px 12px;white-space:nowrap}
+
+/* Apresentação (coluna da esquerda no computador) */
+.intro{padding:22px 0 0}
+@media (min-width:960px){.intro{position:sticky;top:0;padding:48px 0 40px;max-height:100vh;overflow:auto;scrollbar-width:none}}
+.chamada{display:inline-block;color:var(--sun);background:var(--sun-soft);font-weight:600;font-size:14px;border-radius:999px;padding:6px 14px;margin:0 0 18px}
+h1{font-family:var(--serif);font-weight:900;font-size:clamp(36px,6.4vw,56px);line-height:1.04;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance;color:#fff}
+h1 em{font-style:normal;color:inherit}
+.sub{font-size:clamp(17px,2.2vw,19px);line-height:1.5;color:var(--ink);margin:0 0 22px;max-width:34em;text-wrap:pretty}
+.etapas-resumo{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:12px;counter-reset:e}
+.etapas-resumo li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start;color:var(--ink-2);font-size:16px;counter-increment:e}
+.etapas-resumo li::before{content:counter(e);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--raised);border:1px solid var(--line-2);color:var(--city);font-weight:600;font-size:13px}
+.etapas-resumo b{color:var(--ink);font-weight:600}
+details.sobre{border-top:1px solid var(--line);padding-top:14px}
+details.sobre summary{cursor:pointer;list-style:none;color:var(--ink-2);font-weight:500;font-size:15px;display:flex;align-items:center;gap:8px}
+details.sobre summary::-webkit-details-marker{display:none}
+details.sobre summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details.sobre[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.sobre p{color:var(--ink-2);font-size:16px;line-height:1.65;margin:12px 0 0;max-width:36em}
+.oferta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;padding:0;list-style:none}
+.oferta li{font-size:13px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:5px 12px}
+.anos{display:flex;align-items:baseline;gap:10px;margin:16px 0 0;color:var(--ink-3);font-size:14px}
+.anos b{font-family:var(--serif);font-weight:900;font-size:34px;color:#fff;line-height:1}
+
+/* Cartão do formulário */
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:22px;margin:0 0 40px;position:relative}
+@media (min-width:960px){.cartao{margin:48px 0 64px}}
+.progresso{padding:20px 22px 0}
+.progresso-topo{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--ink-3);margin-bottom:10px}
+.progresso-topo b{color:var(--ink);font-weight:600;font-size:14px}
+.barra{height:4px;background:var(--line-2);border-radius:99px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--city),#a9b6ff);border-radius:99px;transition:width .35s ease}
+.passo{padding:22px 22px 8px;animation:entra .28s ease}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.passo{animation:none}.barra i{transition:none}html{scroll-behavior:auto}}
+.passo h2{font-family:var(--serif);font-weight:700;font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:0 0 6px;color:#fff;text-wrap:balance}
+.passo h2:focus{outline:none}
+.passo .diz{color:var(--ink-2);font-size:16px;margin:0 0 6px;max-width:40em}
+.contexto{background:var(--raised);border:1px solid var(--line-2);border-left:3px solid var(--city);border-radius:12px;padding:14px 16px;margin:16px 0 4px;color:var(--ink-2);font-size:15px;line-height:1.6}
+.contexto.sol{border-left-color:var(--sun)}
+
+.q{margin:22px 0 0;scroll-margin-top:20px}
+.q>.rot{display:block;font-weight:600;font-size:17px;color:#fff;margin:0 0 6px;line-height:1.4}
+.q>.rot small{font-weight:400;color:var(--ink-3);font-size:14px}
+.ajuda{color:var(--ink-3);font-size:15px;margin:0 0 10px;line-height:1.5}
+.q>.rot+.ops,.q>.rot+input,.q>.rot+textarea{margin-top:10px}
+input[type=text],input[type=tel],input[type=email],input[type=number],textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line-2);border-radius:12px;padding:13px 14px;transition:border-color .15s,box-shadow .15s}
+input::placeholder,textarea::placeholder{color:#8a909b}
+input:focus,textarea:focus{outline:none;border-color:var(--city);box-shadow:0 0 0 3px var(--city-soft)}
+input[type=number]{max-width:200px}
+textarea{min-height:120px;resize:vertical}
+.duas{display:grid;gap:0 16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:640px){.duas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* Opções: cartões grandes, fáceis de tocar */
+.ops{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.op{display:grid;grid-template-columns:22px 1fr;gap:12px;align-items:start;padding:13px 14px;border:1px solid var(--line-2);border-radius:12px;background:var(--bg);cursor:pointer;color:var(--ink);font-size:16px;line-height:1.45;transition:border-color .15s,background .15s}
+.op:hover{border-color:#3c404b}
+.op input{appearance:none;-webkit-appearance:none;margin:1px 0 0;width:22px;height:22px;border:2px solid #4a4f5c;border-radius:50%;display:grid;place-items:center;background:transparent;cursor:pointer;transition:border-color .15s,background .15s}
+.op input[type=checkbox]{border-radius:6px}
+.op input:checked{border-color:var(--city);background:var(--city)}
+.op input[type=radio]:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--bg)}
+.op input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid var(--bg);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.op:has(input:checked){border-color:var(--city);background:rgba(124,143,243,.2);color:#fff;box-shadow:inset 0 0 0 1px var(--city)}
+.op:has(input:disabled){opacity:.4;cursor:not-allowed}
+.op:has(input:focus-visible){outline:2px solid var(--city);outline-offset:2px}
+/* Dias: fichas curtas numa linha */
+.ops.dias{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.ops.dias .op{grid-template-columns:1fr;text-align:center;padding:12px 0;font-weight:500;font-size:14px;border-radius:10px}
+.ops.dias .op input{position:absolute;opacity:0;width:1px;height:1px}
+.ops.dias .op.largo{grid-column:1/-1;grid-template-columns:22px 1fr;text-align:left;padding:13px 14px;font-weight:400}
+.ops.dias .op.largo input{position:static;opacity:1;width:22px;height:22px}
+/* Opções curtas (frequência, antecedência): colunas largas o bastante para "12 a 18 apresentações" e "Ainda não sei
+   avaliar" caberem numa linha só, todas da mesma altura e com o texto centralizado na vertical. No celular, uma coluna. */
+.ops.curtas{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.ops.curtas .op{align-items:center;white-space:nowrap}
+.ops.curtas .op input{margin:0}
+@media (max-width:520px){.ops.curtas{grid-template-columns:minmax(0,1fr)}.ops.curtas .op{white-space:normal}}
+.contador{font-size:13px;color:var(--ink-3);margin:8px 0 0}
+
+/* Campo que falta */
+.q.falta .rot{color:var(--erro)}
+.q.falta input[type=text],.q.falta input[type=tel],.q.falta input[type=email],.q.falta input[type=number]{border-color:var(--erro)}
+.q.falta .op:not(:has(input:checked)){border-color:rgba(255,138,122,.45)}
+.msg-falta{color:var(--erro);font-size:13px;font-weight:500;margin:8px 0 0}
+
+/* Navegação entre etapas */
+.nav{position:sticky;bottom:0;z-index:2;display:flex;gap:10px;align-items:center;padding:14px 22px calc(14px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);border-radius:0 0 22px 22px}
+@media (min-width:960px){.nav{position:static;padding:18px 22px 22px;background:none;border-top:0}}
+.comecar{display:block;width:100%;margin:0 0 22px;background:var(--city);color:#000201;text-align:center;text-decoration:none;font-weight:600;border-radius:999px;padding:15px 24px}
+@media (min-width:960px){.comecar{display:none}}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;font-weight:600;font-size:16px;padding:15px 24px;transition:transform .1s,background .15s,opacity .15s}
+button:active{transform:scale(.98)}
+.prim{flex:1;background:var(--city);color:#000201}
+.prim:hover{background:#94a3ff}
+.prim:disabled{opacity:.6;cursor:wait}
+.sec{background:transparent;color:var(--ink-2);border:1px solid var(--line-2);padding:15px 20px}
+.sec:hover{background:var(--hover)}
+.erro{color:var(--erro);background:var(--erro-soft);border-radius:10px;font-size:14px;font-weight:500;padding:10px 14px;margin:14px 22px 0}
+.erro:empty{display:none}
+.privacidade{font-size:15px;color:var(--ink-2);line-height:1.6;margin:0 0 12px}
+.retomou{font-size:13px;color:var(--ink-3);margin:12px 22px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.retomou button{background:none;color:var(--city);padding:0;font-size:13px;font-weight:500;text-decoration:underline}
+
+/* Fim */
+.fim{padding:40px 26px 44px;text-align:center}
+.fim:focus{outline:none}
+.fim .ok{width:64px;height:64px;border-radius:50%;background:var(--city-soft);display:grid;place-items:center;margin:0 auto 20px}
+.fim .ok::after{content:"";width:14px;height:26px;border:solid var(--city);border-width:0 4px 4px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.fim h2{font-family:var(--serif);font-weight:700;font-size:clamp(24px,3.4vw,30px);line-height:1.2;margin:0 auto 12px;max-width:20em;color:#fff;text-wrap:balance}
+.fim p{color:var(--ink-2);max-width:32em;margin:0 auto 10px}
+.fim .depois{color:var(--ink-3);font-size:14px;margin-top:22px}
+.rodape{grid-column:1/-1;border-top:1px solid var(--line);padding:22px 0 calc(28px + env(safe-area-inset-bottom));color:var(--ink-3);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rodape a{color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="pagina">
+
+<aside class="intro">
+  <div class="topo"><a class="logo" href="https://tranquilomusica.com.br" target="_blank" rel="noopener" aria-label="Tranquilo"><span class="tl">T<i>.</i></span><span>Tranquilo</span></a><span class="tempo">⏱ uns 5 minutos</span></div>
+  <p class="chamada">Quer levar o Tranquilo pra sua cidade?</p>
+  <h1>Seja uma casa parceira do <em>Tranquilo</em></h1>
+  <p class="sub">Transforme o potencial do seu espaço em novas oportunidades de receita através da música.</p>
+  <ol class="etapas-resumo">
+    <li><span><b>Conte sobre o seu espaço.</b> São perguntas rápidas, quase todas de marcar.</span></li>
+    <li><span><b>Nossa equipe avalia</b> se existe compatibilidade com o nosso planejamento de expansão.</span></li>
+    <li><span><b>Se fizer sentido, a gente chama no WhatsApp</b> para conversar sobre os próximos passos.</span></li>
+  </ol>
+  <a class="comecar" href="#cartao">Começar</a>
+  <details class="sobre" id="sobre">
+    <summary>Sobre o Tranquilo</summary>
+    <div class="anos"><b>8</b> anos conectando artistas, espaços e públicos</div>
+    <p>Há oito anos, o Tranquilo conecta artistas, espaços e públicos através de experiências musicais intimistas. Estamos expandindo nossa rede pelo Brasil, oferecendo aos empreendedores a oportunidade de aumentar a rentabilidade de seus estabelecimentos, atrair novos consumidores e fortalecer sua relevância cultural.</p>
+    <p>Nossa plataforma disponibiliza:</p>
+    <ul class="oferta"><li>Marca</li><li>Método</li><li>Curadoria</li><li>Rede de artistas</li><li>Estrutura de contratação e circulação artística</li><li>Modelos de divulgação</li><li>Orientações de implantação</li></ul>
+    <p>…permitindo que nossos parceiros desenvolvam uma programação musical recorrente aproveitando os ativos que seus negócios já possuem.</p>
+  </details>
+</aside>
+
+<main>
+<div class="cartao" id="cartao">
+<form id="f" novalidate>
+  <div class="progresso" id="progresso" aria-live="polite">
+    <div class="progresso-topo"><b id="pNome">Seu espaço</b><span id="pConta">Etapa 1 de 8</span></div>
+    <div class="barra" role="progressbar" aria-label="Progresso do formulário" aria-valuemin="0" aria-valuemax="100" id="pBarra"><i></i></div>
+  </div>
+  <div class="retomou" id="retomou" hidden>Continuamos de onde você parou. <button type="button" id="recomecar">Começar do zero</button></div>
+
+  <!-- 1 -->
+  <section class="passo" data-nome="Seu espaço">
+    <h2 tabindex="-1">Qual é o seu estabelecimento?</h2>
+    <div class="q"><label class="rot" for="c-nome_espaco">Nome do espaço</label><input id="c-nome_espaco" type="text" name="nome_espaco" maxlength="160" autocomplete="organization"></div>
+    <div class="duas">
+      <div class="q"><label class="rot" for="c-cidade_uf">Cidade e estado</label><input id="c-cidade_uf" type="text" name="cidade_uf" maxlength="120" placeholder="Ex.: Santo André/SP"></div>
+      <div class="q"><label class="rot" for="c-instagram">Instagram ou site <small>(opcional)</small></label><input id="c-instagram" type="text" name="instagram" maxlength="200" placeholder="@seuespaco" autocapitalize="off"></div>
+    </div>
+    <div class="q" role="group" aria-labelledby="r-tipo"><span class="rot" id="r-tipo">Qual opção melhor descreve seu negócio?</span><div class="ops" data-q="tipo"></div></div>
+    <div class="q oculto" id="tipoOutro"><label class="rot" for="c-tipo_outro">Qual?</label><input id="c-tipo_outro" type="text" name="tipo_outro" maxlength="160"></div>
+  </section>
+
+  <!-- 2 -->
+  <section class="passo" data-nome="Contato" hidden>
+    <h2 tabindex="-1">Como podemos falar com você?</h2>
+    <p class="diz">Se fizer sentido, é por aqui que a nossa equipe entra em contato.</p>
+    <div class="q"><label class="rot" for="c-nome">Seu nome</label><input id="c-nome" type="text" name="nome" maxlength="120" autocomplete="name"></div>
+    <div class="q"><label class="rot" for="c-funcao">Sua função no estabelecimento</label><input id="c-funcao" type="text" name="funcao" maxlength="120" placeholder="Ex.: proprietária, gerente"></div>
+    <div class="q"><label class="rot" for="c-whatsapp">WhatsApp com DDD</label><input id="c-whatsapp" type="tel" name="whatsapp" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="(11) 98888-7777"></div>
+    <div class="q"><label class="rot" for="c-email">Seu e-mail</label><input id="c-email" type="email" name="email" maxlength="200" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="nome@seuespaco.com.br"></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="passo" data-nome="Modelo de parceria" hidden>
+    <h2 tabindex="-1">Como funciona a parceria</h2>
+    <div class="contexto">O Tranquilo trabalha com parceiros responsáveis pela realização local dos eventos, pela liderança de suas equipes, pela mobilização de suas comunidades e pela implementação dos nossos métodos de operação e divulgação. <b>Não trabalhamos com a simples locação de espaços.</b></div>
+    <div class="q" role="group" aria-labelledby="r-modelo"><span class="rot" id="r-modelo">Esse modelo de parceria faz sentido para você?</span><div class="ops" data-q="modelo"></div></div>
+  </section>
+
+  <div id="resto">
+  <!-- 4 -->
+  <section class="passo" data-nome="Público e estrutura" data-so-sim hidden>
+    <h2 tabindex="-1">Seu espaço e o público</h2>
+    <div class="q"><label class="rot" for="c-capacidade">Quantas pessoas em pé cabem confortavelmente no espaço das apresentações?</label>
+      <p class="ajuda">Uma estimativa, considerando o público em pé, sem superlotação.</p>
+      <input id="c-capacidade" type="number" name="capacidade" min="1" max="100000" inputmode="numeric" placeholder="Ex.: 100"></div>
+    <div class="contexto sol">Nossa programação é predominantemente intimista, com uma referência de <b>80 a 120 pessoas</b> por apresentação. Essa faixa é uma referência do produto, não uma garantia de público.</div>
+    <div class="q" role="group" aria-labelledby="r-publico"><span class="rot" id="r-publico">Considerando a estrutura e os custos do seu estabelecimento, esse volume de público apresenta potencial econômico para seu negócio?</span><div class="ops" data-q="publico"></div></div>
+    <div class="q" role="group" aria-labelledby="r-recursos"><span class="rot" id="r-recursos">Quais recursos seu estabelecimento já possui para apresentações musicais?</span><p class="ajuda">Marque todas as que se aplicam.</p><div class="ops" data-q="recursos"></div></div>
+  </section>
+
+  <!-- 5 -->
+  <section class="passo" data-nome="Equipe" data-so-sim hidden>
+    <h2 tabindex="-1">Sua equipe</h2>
+    <div class="q" role="group" aria-labelledby="r-equipe"><span class="rot" id="r-equipe">Quais profissionais fazem parte da sua equipe atualmente ou trabalham de forma recorrente com seu estabelecimento?</span><p class="ajuda">Marque todas as que se aplicam.</p><div class="ops" data-q="equipe"></div></div>
+    <div class="q" role="group" aria-labelledby="r-responsavel"><span class="rot" id="r-responsavel">Quem seria o principal responsável pela implantação e pelo acompanhamento da programação do Tranquilo?</span><div class="ops" data-q="responsavel"></div></div>
+  </section>
+
+  <!-- 6 -->
+  <section class="passo" data-nome="Agenda" data-so-sim hidden>
+    <h2 tabindex="-1">Dias e frequência</h2>
+    <p class="diz">Nosso objetivo é construir uma programação recorrente, com planejamento antecipado, permitindo maior eficiência na contratação e circulação dos artistas.</p>
+    <div class="q" role="group" aria-labelledby="r-dias_fortes"><span class="rot" id="r-dias_fortes">Dias de maior resultado comercial</span><p class="ajuda">Pode marcar mais de um.</p><div class="ops dias" data-q="dias_fortes"></div></div>
+    <div class="q" role="group" aria-labelledby="r-dias_interesse"><span class="rot" id="r-dias_interesse">Dias de interesse para a programação do Tranquilo</span><p class="ajuda">Pode marcar mais de um.</p><div class="ops dias" data-q="dias_interesse"></div></div>
+    <div class="q" role="group" aria-labelledby="r-frequencia"><span class="rot" id="r-frequencia">Caso a parceria apresente bons resultados, qual frequência mensal você teria interesse em desenvolver?</span><div class="ops curtas" data-q="frequencia"></div></div>
+    <div class="q" role="group" aria-labelledby="r-antecedencia"><span class="rot" id="r-antecedencia">Com qual antecedência você consegue disponibilizar datas?</span><div class="ops curtas" data-q="antecedencia"></div></div>
+  </section>
+
+  <!-- 7 -->
+  <section class="passo" data-nome="Implantação e comunidade" data-so-sim hidden>
+    <h2 tabindex="-1">Implantação e comunidade</h2>
+    <div class="contexto">A implantação de uma programação musical recorrente pode exigir um período inicial de aprendizado, ajustes e desenvolvimento de público.</div>
+    <div class="q" role="group" aria-labelledby="r-implantacao"><span class="rot" id="r-implantacao">Como você enxerga esse processo?</span><div class="ops" data-q="implantacao"></div></div>
+    <div class="q" role="group" aria-labelledby="r-comunidade"><span class="rot" id="r-comunidade">Quais ativos de relacionamento com consumidores seu estabelecimento já possui?</span><p class="ajuda">Marque todas as que se aplicam.</p><div class="ops" data-q="comunidade"></div></div>
+    <div class="q"><label class="rot" for="c-comunidade_tamanho">Tamanho aproximado das suas principais comunidades ou bases <small>(opcional)</small></label><input id="c-comunidade_tamanho" type="text" name="comunidade_tamanho" maxlength="300" placeholder="Ex.: 2 grupos de WhatsApp com 400 pessoas"></div>
+  </section>
+  </div>
+
+  <!-- 8 -->
+  <section class="passo" data-nome="Para fechar" hidden>
+    <h2 tabindex="-1" id="fecharTitulo">Para fechar</h2>
+    <div class="so-sim">
+      <div class="q" role="group" aria-labelledby="r-motivacao"><span class="rot" id="r-motivacao">O que mais desperta seu interesse em implementar o Tranquilo no seu estabelecimento?</span><p class="ajuda">Escolha até três.</p><div class="ops" data-q="motivacao"></div><p class="contador" id="motConta">0 de 3 escolhidas</p></div>
+      <div class="q"><label class="rot" for="c-mensagem">O que mais você gostaria que soubéssemos sobre seu estabelecimento, seus objetivos ou suas expectativas? <small>(opcional)</small></label><textarea id="c-mensagem" name="mensagem" maxlength="2000"></textarea></div>
+    </div>
+    <div class="q">
+      <p class="privacidade">Usamos os dados deste formulário (nome, função, WhatsApp e informações do estabelecimento) só para avaliar a parceria e entrar em contato sobre ela. Eles ficam guardados com segurança pela equipe do Tranquilo, não são vendidos nem compartilhados com terceiros e podem ser apagados quando você pedir. Saiba mais na <a href="https://tranquilomusica.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
+      <label class="op"><input type="checkbox" name="privacidade" value="sim"><span>Li e concordo com o uso dos meus dados para avaliar a parceria.</span></label>
+    </div>
+  </section>
+
+  <p class="erro" id="erro" role="alert" aria-live="polite"></p>
+  <div class="nav">
+    <button type="button" class="sec" id="voltar" hidden>Voltar</button>
+    <button type="button" class="prim" id="avancar">Continuar</button>
+    <button type="submit" class="prim" id="enviar" hidden>Enviar inscrição</button>
+  </div>
+</form>
+
+<div class="fim oculto" id="fim" role="status" tabindex="-1">
+  <div class="ok" aria-hidden="true"></div>
+  <h2>Obrigado pelo seu interesse em construir essa programação com o Tranquilo!</h2>
+  <p>Nossa equipe avaliará as informações compartilhadas e, caso exista compatibilidade entre nossos negócios e nosso planejamento de expansão, entraremos em contato para conversar sobre os próximos passos.</p>
+  <p class="depois">Enquanto isso, conheça o Tranquilo em <a href="https://tranquilomusica.com.br" target="_blank" rel="noopener">tranquilomusica.com.br</a>.</p>
+</div>
+</div>
+</main>
+
+<footer class="rodape"><span>Tranquilo · música ao vivo, de perto</span><a href="https://tranquilomusica.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a></footer>
+</div>
+<script src="config.js?v=mxjztqea"></script>
+<script src="candidatura.js?v=mxjztqea"></script>
+<script>
+"use strict";
+(function () {
+  const C = window.TQCandidatura, f = document.getElementById("f"), cfg = window.TQ_CONFIG || {}, $ = (id) => document.getElementById(id);
+  const RASCUNHO = "tq-cand-rascunho";
+  const guardar = (v) => { try { v == null ? localStorage.removeItem(RASCUNHO) : localStorage.setItem(RASCUNHO, JSON.stringify(v)); } catch {} };
+  const lerRascunho = () => { try { return JSON.parse(localStorage.getItem(RASCUNHO) || "null"); } catch { return null; } };
+
+  // Opções de cada pergunta vêm de candidatura.js (a mesma lista que o portal e a régua usam).
+  const curto = (r) => r.replace(/\.$/, "");
+  for (const box of document.querySelectorAll("[data-q]")) {
+    const k = box.dataset.q, [, tipo, ops] = C.Q[k], uma = tipo === "uma", dias = box.classList.contains("dias");
+    box.innerHTML = ops.map(([v, r]) => {
+      const dia = dias && /-feira$|^Sábado$|^Domingo$/.test(r), txt = dia ? r.slice(0, 3) : curto(r);
+      return `<label class="op${dias && !dia ? " largo" : ""}"${dia ? ` title="${r}"` : ""}><input type="${uma ? "radio" : "checkbox"}" name="${k}" value="${v}"${dia ? ` aria-label="${r}"` : ""}><span>${txt}</span></label>`;
+    }).join("");
+  }
+  // No computador, o "Sobre o Tranquilo" já vem aberto; no celular fica recolhido para o formulário aparecer logo.
+  if (matchMedia("(min-width:960px)").matches) $("sobre").open = true;
+
+  // Origem: parâmetros de campanha do link (utm_*, ref, canal) e de onde a pessoa veio.
+  const u = new URLSearchParams(location.search), origem = {};
+  for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "ref", "canal", "cidade"]) if (u.get(k)) origem[k] = u.get(k).slice(0, 80);
+  try { if (document.referrer && new URL(document.referrer).host !== location.host) origem.referrer = new URL(document.referrer).hostname.slice(0, 80); } catch {}
+
+  const ler = () => { const d = {}; for (const el of f.elements) { if (!el.name) continue;
+    if (el.type === "checkbox" && el.name !== "privacidade") { (d[el.name] ||= []); if (el.checked) d[el.name].push(el.value); }
+    else if (el.type === "radio") { if (el.checked) d[el.name] = el.value; }
+    else if (el.type === "checkbox") d[el.name] = el.checked ? "sim" : "";
+    else d[el.name] = el.value.trim(); } return d; };
+  const preencher = (d) => { for (const el of f.elements) { if (!el.name || !(el.name in d) || el.name === "privacidade") continue; const v = d[el.name];
+    if (el.type === "checkbox") el.checked = Array.isArray(v) && v.includes(el.value); else if (el.type === "radio") el.checked = v === el.value; else el.value = v; } };
+
+  // Etapas. Quem responde "não é o modelo" pula direto para o fim (só privacidade).
+  const passos = [...f.querySelectorAll(".passo")];
+  let atual = 0;
+  const naoModelo = () => ler().modelo === "nao";
+  const ativos = () => passos.filter((p) => !(naoModelo() && p.hasAttribute("data-so-sim")));
+  // O que cada etapa exige (os nomes vêm de C.faltando, a mesma validação do banco).
+  const CAMPO = { "Nome do espaço": "nome_espaco", "Cidade e estado": "cidade_uf", "Seu nome": "nome", "Sua função": "funcao", "WhatsApp": "whatsapp", "WhatsApp com DDD": "whatsapp", "Seu e-mail": "email", "E-mail válido": "email",
+    "Tipo de negócio": "tipo", "Qual é o tipo de negócio": "tipo_outro", "Modelo de parceria": "modelo", "Capacidade em pé": "capacidade", "Potencial com 80 a 120 pessoas": "publico",
+    "Frequência mensal": "frequencia", "Antecedência": "antecedencia", "Período de implantação": "implantacao", "No máximo 3 motivações": "motivacao" };
+  const passoDe = (campo) => passos.find((p) => p.querySelector(`[name="${campo}"]`));
+  const limparFaltas = () => { f.querySelectorAll(".q.falta").forEach((q) => q.classList.remove("falta")); f.querySelectorAll(".msg-falta").forEach((m) => m.remove()); };
+  const marcarFaltas = (rotulos) => { let primeiro = null;
+    for (const r of rotulos) { const campo = CAMPO[r]; const el = campo && f.querySelector(`[name="${campo}"]`); const q = el?.closest(".q"); if (!q) continue;
+      q.classList.add("falta"); if (!q.querySelector(".msg-falta")) q.insertAdjacentHTML("beforeend", `<p class="msg-falta">${r === "WhatsApp com DDD" ? "Inclua o DDD." : r === "E-mail válido" ? "Confira o e-mail (ex.: nome@gmail.com)." : "Responda para continuar."}</p>`);
+      primeiro ||= el; }
+    return primeiro; };
+  const faltaNoPasso = (p) => C.faltando(ler()).filter((r) => { const c = CAMPO[r]; return c && passoDe(c) === p; });
+
+  const mostrar = (i, foco = true) => {
+    const lista = ativos(); atual = Math.max(0, Math.min(i, lista.length - 1));
+    passos.forEach((p) => { p.hidden = p !== lista[atual]; });
+    const ultimo = atual === lista.length - 1;
+    $("voltar").hidden = atual === 0; $("avancar").hidden = ultimo; $("enviar").hidden = !ultimo;
+    $("pNome").textContent = lista[atual].dataset.nome; $("pConta").textContent = `Etapa ${atual + 1} de ${lista.length}`;
+    const pct = Math.round(((atual + 1) / lista.length) * 100); $("pBarra").firstElementChild.style.width = pct + "%"; $("pBarra").setAttribute("aria-valuenow", pct);
+    $("fecharTitulo").textContent = naoModelo() ? "Tudo certo, só falta confirmar" : "Para fechar";
+    if (foco) { lista[atual].querySelector("h2").focus({ preventScroll: true }); $("cartao").scrollIntoView({ block: "start" }); }
+    guardar({ d: ler(), passo: atual });
+  };
+
+  // Some o aviso de "falta" assim que a pessoa responde (também enquanto digita: se sumisse só ao sair do campo, o botão
+  // Continuar mudaria de lugar no meio do toque e o toque se perderia).
+  const limparRespondidas = (d = ler()) => {
+    for (const q of f.querySelectorAll(".q.falta")) { const el = q.querySelector("[name]"); const v = d[el?.name];
+      if (v && (!Array.isArray(v) || v.length) && !(el.name === "whatsapp" && String(v).replace(/\D/g, "").length < 10)) { q.classList.remove("falta"); q.querySelector(".msg-falta")?.remove(); } }
+    if (!f.querySelector(".q.falta")) $("erro").textContent = "";
+  };
+  const atualizar = () => { const d = ler();
+    $("tipoOutro").classList.toggle("oculto", d.tipo !== "outro");
+    $("resto").classList.toggle("oculto", d.modelo === "nao");
+    f.querySelector(".so-sim").classList.toggle("oculto", d.modelo === "nao");
+    const mot = f.querySelectorAll('input[name="motivacao"]'), n = [...mot].filter((x) => x.checked).length;
+    mot.forEach((x) => { x.disabled = !x.checked && n >= 3; });
+    $("motConta").textContent = `${n} de 3 escolhida${n === 1 ? "" : "s"}`;
+    // "Nenhum" exclui o resto nos campos de múltipla escolha.
+    for (const [campo, nenhum] of [["recursos", "nenhum"], ["comunidade", "nenhuma"], ["dias_fortes", "sem_operacao"]]) {
+      const xs = [...f.querySelectorAll(`input[name="${campo}"]`)], marcouNenhum = xs.find((x) => x.value === nenhum)?.checked;
+      xs.forEach((x) => { if (x.value !== nenhum) { if (marcouNenhum) x.checked = false; x.disabled = !!marcouNenhum; } });
+    }
+    limparRespondidas(d);
+    // Etapas visíveis mudam com "não é o modelo": atualiza a contagem sem sair da etapa.
+    mostrar(ativos().indexOf(passos.find((p) => !p.hidden)), false);
+  };
+  f.addEventListener("change", atualizar);
+  f.addEventListener("input", (e) => { if (e.target.matches("input[type=text],input[type=tel],input[type=email],input[type=number],textarea")) { limparRespondidas(); clearTimeout(f._t); f._t = setTimeout(() => guardar({ d: ler(), passo: atual }), 400); } });
+  // Enter num campo de texto avança em vez de enviar.
+  f.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=tel],input[type=email],input[type=number]")) { e.preventDefault(); if (!$("avancar").hidden) $("avancar").click(); } });
+
+  $("avancar").addEventListener("click", () => {
+    const p = ativos()[atual], falta = faltaNoPasso(p); limparFaltas();
+    if (falta.length) { $("erro").textContent = "Falta: " + falta.join(", ") + "."; marcarFaltas(falta)?.focus(); return; }
+    $("erro").textContent = ""; mostrar(atual + 1);
+  });
+  $("voltar").addEventListener("click", () => { limparFaltas(); $("erro").textContent = ""; mostrar(atual - 1); });
+  $("recomecar").addEventListener("click", () => { guardar(null); f.reset(); $("retomou").hidden = true; limparFaltas(); atualizar(); mostrar(0); });
+
+  // Rascunho: quem fecha o celular no meio não perde o que já respondeu (fica só neste aparelho).
+  const r = lerRascunho();
+  if (r?.d && Object.values(r.d).some((v) => (Array.isArray(v) ? v.length : v))) { preencher(r.d); $("retomou").hidden = false; atualizar(); mostrar(r.passo || 0, false); }
+  else { atualizar(); mostrar(0, false); }
+
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const erro = $("erro"), bt = $("enviar"), d = ler(); limparFaltas();
+    if (d.modelo === "nao") for (const k of Object.keys(d)) if (!["nome_espaco", "cidade_uf", "instagram", "nome", "funcao", "whatsapp", "email", "tipo", "tipo_outro", "capacidade", "modelo", "privacidade"].includes(k)) delete d[k];
+    const falta = C.faltando(d);
+    if (falta.length) { const p = passoDe(CAMPO[falta[0]]); if (p) mostrar(ativos().indexOf(p)); erro.textContent = "Falta: " + falta.join(", ") + "."; marcarFaltas(falta)?.focus(); return; }
+    if (d.privacidade !== "sim") { erro.textContent = "Para enviar, marque que concorda com o aviso de privacidade."; f.querySelector('[name="privacidade"]').focus(); return; }
+    erro.textContent = ""; bt.disabled = true; bt.textContent = "Enviando…";
+    try {
+      if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+        const r = await fetch(cfg.supabaseUrl + "/rest/v1/rpc/enviar_candidatura", { method: "POST", headers: { apikey: cfg.supabaseAnonKey, Authorization: "Bearer " + cfg.supabaseAnonKey, "Content-Type": "application/json" }, body: JSON.stringify({ d, o: origem }) });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || "Não foi possível enviar agora. Tente de novo em instantes."); }
+      } else {
+        // Modo demonstração (sem banco): guarda no navegador, no mesmo lugar que o portal de demonstração lê.
+        const db = JSON.parse(localStorage.getItem("tq-demo-v1") || "{}"), p = C.pontuar(d);
+        (db.cand ||= []).push({ id: "cand-" + Date.now(), criado_em: new Date().toISOString(), dados: d, origem, cidade: C.cidadeDe(d.cidade_uf), score: p.score, faixa: p.faixa, motivos: p.motivos, alertas: p.alertas, status: "nova" });
+        localStorage.setItem("tq-demo-v1", JSON.stringify(db));
+      }
+      guardar(null);
+      f.classList.add("oculto"); const fim = $("fim"); fim.classList.remove("oculto"); fim.focus(); $("cartao").scrollIntoView({ block: "start" });
+    } catch (e) { erro.textContent = String(e.message || e); bt.disabled = false; bt.textContent = "Enviar inscrição"; }
+  });
+})();
+</script>
+</body>
+</html>

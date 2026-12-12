@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Abra um show do Tranquilo · Seja artista de abertura</title>
+<meta name="description" content="Quer abrir um show do Tranquilo? Mande sua música e as datas que você pode tocar.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000201">
+<link rel="icon" href="img/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap">
+<style>
+/* Mesma identidade do portal da Rede (src/index.html): fundo quase preto, azul "cidade", âmbar "sol", Playfair + Lexend. */
+:root{color-scheme:dark;
+  --bg:#000201;--surface:#0b0c0f;--raised:#121318;--hover:#181a20;--line:#1d1f25;--line-2:#2c2f37;
+  --ink:#f4f5f7;--ink-2:#e2e5ea;--ink-3:#c3c8d1;
+  --city:#7c8ff3;--city-soft:rgba(124,143,243,.14);--sun:#f9b436;--sun-soft:rgba(249,180,54,.12);--erro:#ff8a7a;--erro-soft:rgba(255,138,122,.1);
+  --serif:"Playfair Display",Georgia,"Times New Roman",serif;--sans:"Lexend Deca",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:16px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-bottom:110px}
+@media (min-width:960px){html{scroll-padding-bottom:0}}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--sans)}
+[hidden],.oculto{display:none!important}
+a{color:var(--city)}
+:focus-visible{outline:2px solid var(--city);outline-offset:3px}
+
+.pagina{max-width:1180px;margin:0 auto;padding:0 max(20px,env(safe-area-inset-right)) 0 max(20px,env(safe-area-inset-left));
+  display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:960px){.pagina{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:start}}
+
+/* Cabeçalho da marca */
+.topo{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 32px}
+.logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink-3);font-size:12px;font-weight:600;letter-spacing:.22em;text-transform:uppercase}
+.tl{font-family:var(--serif);font-weight:900;font-size:30px;line-height:1;letter-spacing:-.02em;color:#fff}.tl i{font-style:normal;color:var(--city)}
+.tempo{font-size:13px;color:var(--ink-3);border:1px solid var(--line-2);border-radius:999px;padding:5px 12px;white-space:nowrap}
+
+/* Apresentação (coluna da esquerda no computador) */
+.intro{padding:22px 0 0}
+@media (min-width:960px){.intro{position:sticky;top:0;padding:48px 0 40px;max-height:100vh;overflow:auto;scrollbar-width:none}}
+.chamada{display:inline-block;color:var(--sun);background:var(--sun-soft);font-weight:600;font-size:14px;border-radius:999px;padding:6px 14px;margin:0 0 18px}
+h1{font-family:var(--serif);font-weight:900;font-size:clamp(36px,6.4vw,56px);line-height:1.04;letter-spacing:-.015em;margin:0 0 16px;text-wrap:balance;color:#fff}
+h1 em{font-style:normal;color:inherit}
+.sub{font-size:clamp(17px,2.2vw,19px);line-height:1.5;color:var(--ink);margin:0 0 22px;max-width:34em;text-wrap:pretty}
+.etapas-resumo{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:12px;counter-reset:e}
+.etapas-resumo li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start;color:var(--ink-2);font-size:16px;counter-increment:e}
+.etapas-resumo li::before{content:counter(e);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--raised);border:1px solid var(--line-2);color:var(--city);font-weight:600;font-size:13px}
+.etapas-resumo b{color:var(--ink);font-weight:600}
+details.sobre{border-top:1px solid var(--line);padding-top:14px}
+details.sobre summary{cursor:pointer;list-style:none;color:var(--ink-2);font-weight:500;font-size:15px;display:flex;align-items:center;gap:8px}
+details.sobre summary::-webkit-details-marker{display:none}
+details.sobre summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--ink-3);border-bottom:2px solid var(--ink-3);transform:rotate(45deg);margin-top:-4px;transition:transform .2s}
+details.sobre[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.sobre p{color:var(--ink-2);font-size:16px;line-height:1.65;margin:12px 0 0;max-width:36em}
+.oferta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px;padding:0;list-style:none}
+.oferta li{font-size:13px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line-2);border-radius:999px;padding:5px 12px}
+.anos{display:flex;align-items:baseline;gap:10px;margin:16px 0 0;color:var(--ink-3);font-size:14px}
+.anos b{font-family:var(--serif);font-weight:900;font-size:34px;color:#fff;line-height:1}
+
+/* Cartão do formulário */
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:22px;margin:0 0 40px;position:relative}
+@media (min-width:960px){.cartao{margin:48px 0 64px}}
+.progresso{padding:20px 22px 0}
+.progresso-topo{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--ink-3);margin-bottom:10px}
+.progresso-topo b{color:var(--ink);font-weight:600;font-size:14px}
+.barra{height:4px;background:var(--line-2);border-radius:99px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--city),#a9b6ff);border-radius:99px;transition:width .35s ease}
+.passo{padding:22px 22px 8px;animation:entra .28s ease}
+@keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.passo{animation:none}.barra i{transition:none}html{scroll-behavior:auto}}
+.passo h2{font-family:var(--serif);font-weight:700;font-size:clamp(24px,3.4vw,30px);line-height:1.15;margin:0 0 6px;color:#fff;text-wrap:balance}
+.passo h2:focus{outline:none}
+.passo .diz{color:var(--ink-2);font-size:16px;margin:0 0 6px;max-width:40em}
+.contexto{background:var(--raised);border:1px solid var(--line-2);border-left:3px solid var(--city);border-radius:12px;padding:14px 16px;margin:16px 0 4px;color:var(--ink-2);font-size:15px;line-height:1.6}
+.contexto.sol{border-left-color:var(--sun)}
+
+.q{margin:22px 0 0;scroll-margin-top:20px}
+.q>.rot{display:block;font-weight:600;font-size:17px;color:#fff;margin:0 0 6px;line-height:1.4}
+.q>.rot small{font-weight:400;color:var(--ink-3);font-size:14px}
+.ajuda{color:var(--ink-3);font-size:15px;margin:0 0 10px;line-height:1.5}
+.q>.rot+.ops,.q>.rot+input,.q>.rot+textarea{margin-top:10px}
+input[type=text],input[type=tel],input[type=email],input[type=number],textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line-2);border-radius:12px;padding:13px 14px;transition:border-color .15s,box-shadow .15s}
+input::placeholder,textarea::placeholder{color:#8a909b}
+input:focus,textarea:focus{outline:none;border-color:var(--city);box-shadow:0 0 0 3px var(--city-soft)}
+input[type=number]{max-width:200px}
+textarea{min-height:120px;resize:vertical}
+.duas{display:grid;gap:0 16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:640px){.duas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+/* Opções: cartões grandes, fáceis de tocar */
+.ops{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.op{display:grid;grid-template-columns:22px 1fr;gap:12px;align-items:start;padding:13px 14px;border:1px solid var(--line-2);border-radius:12px;background:var(--bg);cursor:pointer;color:var(--ink);font-size:16px;line-height:1.45;transition:border-color .15s,background .15s}
+.op:hover{border-color:#3c404b}
+.op input{appearance:none;-webkit-appearance:none;margin:1px 0 0;width:22px;height:22px;border:2px solid #4a4f5c;border-radius:50%;display:grid;place-items:center;background:transparent;cursor:pointer;transition:border-color .15s,background .15s}
+.op input[type=checkbox]{border-radius:6px}
+.op input:checked{border-color:var(--city);background:var(--city)}
+.op input[type=radio]:checked::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--bg)}
+.op input[type=checkbox]:checked::after{content:"";width:6px;height:11px;border:solid var(--bg);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.op:has(input:checked){border-color:var(--city);background:rgba(124,143,243,.2);color:#fff;box-shadow:inset 0 0 0 1px var(--city)}
+.op:has(input:disabled){opacity:.4;cursor:not-allowed}
+.op:has(input:focus-visible){outline:2px solid var(--city);outline-offset:2px}
+/* Dias: fichas curtas numa linha */
+.ops.dias{grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.ops.dias .op{grid-template-columns:1fr;text-align:center;padding:12px 0;font-weight:500;font-size:14px;border-radius:10px}
+.ops.dias .op input{position:absolute;opacity:0;width:1px;height:1px}
+.ops.dias .op.largo{grid-column:1/-1;grid-template-columns:22px 1fr;text-align:left;padding:13px 14px;font-weight:400}
+.ops.dias .op.largo input{position:static;opacity:1;width:22px;height:22px}
+/* Opções curtas (frequência, antecedência): colunas largas o bastante para "12 a 18 apresentações" e "Ainda não sei
+   avaliar" caberem numa linha só, todas da mesma altura e com o texto centralizado na vertical. No celular, uma coluna. */
+.ops.curtas{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.ops.curtas .op{align-items:center;white-space:nowrap}
+.ops.curtas .op input{margin:0}
+@media (max-width:520px){.ops.curtas{grid-template-columns:minmax(0,1fr)}.ops.curtas .op{white-space:normal}}
+.contador{font-size:13px;color:var(--ink-3);margin:8px 0 0}
+
+/* Campo que falta */
+.q.falta .rot{color:var(--erro)}
+.q.falta input[type=text],.q.falta input[type=tel],.q.falta input[type=email],.q.falta input[type=number]{border-color:var(--erro)}
+.q.falta .op:not(:has(input:checked)){border-color:rgba(255,138,122,.45)}
+.msg-falta{color:var(--erro);font-size:13px;font-weight:500;margin:8px 0 0}
+
+/* Navegação entre etapas */
+.nav{position:sticky;bottom:0;z-index:2;display:flex;gap:10px;align-items:center;padding:14px 22px calc(14px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);border-radius:0 0 22px 22px}
+@media (min-width:960px){.nav{position:static;padding:18px 22px 22px;background:none;border-top:0}}
+.comecar{display:block;width:100%;margin:0 0 22px;background:var(--city);color:#000201;text-align:center;text-decoration:none;font-weight:600;border-radius:999px;padding:15px 24px}
+@media (min-width:960px){.comecar{display:none}}
+button{font:inherit;cursor:pointer;border:0;border-radius:999px;font-weight:600;font-size:16px;padding:15px 24px;transition:transform .1s,background .15s,opacity .15s}
+button:active{transform:scale(.98)}
+.prim{flex:1;background:var(--city);color:#000201}
+.prim:hover{background:#94a3ff}
+.prim:disabled{opacity:.6;cursor:wait}
+.sec{background:transparent;color:var(--ink-2);border:1px solid var(--line-2);padding:15px 20px}
+.sec:hover{background:var(--hover)}
+.erro{color:var(--erro);background:var(--erro-soft);border-radius:10px;font-size:14px;font-weight:500;padding:10px 14px;margin:14px 22px 0}
+.erro:empty{display:none}
+.privacidade{font-size:15px;color:var(--ink-2);line-height:1.6;margin:0 0 12px}
+.retomou{font-size:13px;color:var(--ink-3);margin:12px 22px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.retomou button{background:none;color:var(--city);padding:0;font-size:13px;font-weight:500;text-decoration:underline}
+
+/* Fim */
+.fim{padding:40px 26px 44px;text-align:center}
+.fim:focus{outline:none}
+.fim .ok{width:64px;height:64px;border-radius:50%;background:var(--city-soft);display:grid;place-items:center;margin:0 auto 20px}
+.fim .ok::after{content:"";width:14px;height:26px;border:solid var(--city);border-width:0 4px 4px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.fim h2{font-family:var(--serif);font-weight:700;font-size:clamp(24px,3.4vw,30px);line-height:1.2;margin:0 auto 12px;max-width:20em;color:#fff;text-wrap:balance}
+.fim p{color:var(--ink-2);max-width:32em;margin:0 auto 10px}
+.fim .depois{color:var(--ink-3);font-size:14px;margin-top:22px}
+.rodape{grid-column:1/-1;border-top:1px solid var(--line);padding:22px 0 calc(28px + env(safe-area-inset-bottom));color:var(--ink-3);font-size:13px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rodape a{color:var(--ink-3)}
+
+/* Próximas datas (vêm da agenda pública) */
+.datas-lista{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:640px){.datas-lista{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.datas-lista .op small{display:block;color:var(--ink-3);font-size:13px}
+@media (max-width:520px){.ops.cid2{grid-template-columns:repeat(2,minmax(0,1fr))}.ops.cid2 .op{white-space:normal;padding:12px 10px;font-size:15px}}
+.sem-datas{color:var(--ink-3);font-size:15px;margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="pagina">
+
+<aside class="intro">
+  <div class="topo"><a class="logo" href="https://tranquilomusica.com.br" target="_blank" rel="noopener" aria-label="Tranquilo"><span class="tl">T<i>.</i></span><span>Tranquilo</span></a><span class="tempo">⏱ uns 3 minutos</span></div>
+  <p class="chamada">Abertura das próximas datas</p>
+  <h1>Abra um show do <em>Tranquilo</em></h1>
+  <p class="sub">Estamos procurando artistas para abrir as próximas noites da nossa rede. Mande sua música e diga onde e quando você pode tocar.</p>
+  <ol class="etapas-resumo">
+    <li><span><b>Mande sua música.</b> Um vídeo ao vivo, Spotify ou Instagram já basta.</span></li>
+    <li><span><b>A equipe de agenda ouve</b> e cruza com as datas e cidades que estão abertas.</span></li>
+    <li><span><b>Se encaixar, a gente chama no WhatsApp</b> para combinar a data.</span></li>
+  </ol>
+  <a class="comecar" href="#cartao">Começar</a>
+  <details class="sobre" id="sobre">
+    <summary>Sobre o Tranquilo</summary>
+    <div class="anos"><b>8</b> anos conectando artistas, espaços e públicos</div>
+    <p>O Tranquilo faz shows intimistas, para 80 a 120 pessoas, em cafés, bares e casas de 14 cidades. Cada noite tem um artista principal e, muitas vezes, uma abertura: um show curto, de 20 a 30 minutos, para um público que vai para ouvir.</p>
+    <p>É uma boa vitrine para quem está formando público. A curadoria é da nossa equipe e quem decide é quem ouve.</p>
+  </details>
+</aside>
+
+<main>
+<div class="cartao" id="cartao">
+<form id="f" novalidate>
+  <div class="progresso" id="progresso" aria-live="polite">
+    <div class="progresso-topo"><b id="pNome">Você</b><span id="pConta">Etapa 1 de 4</span></div>
+    <div class="barra" role="progressbar" aria-label="Progresso do formulário" aria-valuemin="0" aria-valuemax="100" id="pBarra"><i></i></div>
+  </div>
+  <div class="retomou" id="retomou" hidden>Continuamos de onde você parou. <button type="button" id="recomecar">Começar do zero</button></div>
+
+  <!-- 1 -->
+  <section class="passo" data-nome="Você">
+    <h2 tabindex="-1">Quem é você no palco?</h2>
+    <div class="q"><label class="rot" for="c-nome_artistico">Nome artístico</label><input id="c-nome_artistico" type="text" name="nome_artistico" maxlength="120" placeholder="Como aparece no cartaz"></div>
+    <div class="duas">
+      <div class="q"><label class="rot" for="c-cidade_uf">Cidade e estado onde mora</label><input id="c-cidade_uf" type="text" name="cidade_uf" maxlength="120" placeholder="Ex.: Campinas/SP"></div>
+      <div class="q"><label class="rot" for="c-generos">Estilo</label><input id="c-generos" type="text" name="generos" maxlength="200" placeholder="Ex.: MPB, indie, soul"></div>
+    </div>
+    <div class="q" role="group" aria-labelledby="r-formacao"><span class="rot" id="r-formacao">Qual é a sua formação no palco?</span><div class="ops curtas" data-q="formacao"></div></div>
+  </section>
+
+  <!-- 2 -->
+  <section class="passo" data-nome="Sua música" hidden>
+    <h2 tabindex="-1">Deixa a gente ouvir</h2>
+    <p class="diz">Mande pelo menos um link. Vídeo ao vivo ajuda muito: é o que a gente mais ouve.</p>
+    <div class="q"><label class="rot" for="c-video">Vídeo ao vivo <small>(YouTube, Instagram ou Drive)</small></label><input id="c-video" type="text" name="video" maxlength="300" placeholder="https://" autocapitalize="off" inputmode="url"></div>
+    <div class="duas">
+      <div class="q"><label class="rot" for="c-spotify">Spotify ou outra plataforma</label><input id="c-spotify" type="text" name="spotify" maxlength="300" placeholder="https://" autocapitalize="off" inputmode="url"></div>
+      <div class="q"><label class="rot" for="c-instagram">Instagram</label><input id="c-instagram" type="text" name="instagram" maxlength="200" placeholder="@seuperfil" autocapitalize="off"></div>
+    </div>
+    <div class="q" role="group" aria-labelledby="r-abertura"><span class="rot" id="r-abertura">Você já abriu show de outro artista?</span><div class="ops" data-q="abertura"></div></div>
+    <div class="q" role="group" aria-labelledby="r-publico"><span class="rot" id="r-publico">Quantas pessoas costumam ir aos seus shows?</span><div class="ops curtas" data-q="publico"></div></div>
+  </section>
+
+  <!-- 3 -->
+  <section class="passo" data-nome="Onde e quando" hidden>
+    <h2 tabindex="-1">Onde e quando você pode tocar?</h2>
+    <div class="q" role="group" aria-labelledby="r-cidades"><span class="rot" id="r-cidades">Em quais cidades você pode tocar?</span><p class="ajuda">Marque só as cidades onde você chega fácil.</p><div class="ops curtas cid2" data-q="cidades"></div></div>
+    <div class="q" role="group" aria-labelledby="r-datas" id="qDatas"><span class="rot" id="r-datas">Quer abrir alguma destas datas? <small>(opcional)</small></span><p class="ajuda">São as próximas datas da rede. Marque as que você toparia.</p><div class="datas-lista" id="datas"></div></div>
+    <div class="q" role="group" aria-labelledby="r-dias"><span class="rot" id="r-dias">Em quais dias da semana você costuma estar livre? <small>(opcional)</small></span><div class="ops dias" data-q="dias"></div></div>
+  </section>
+
+  <!-- 4 -->
+  <section class="passo" data-nome="Contato" hidden>
+    <h2 tabindex="-1">Como a gente fala com você?</h2>
+    <div class="q" role="group" aria-labelledby="r-quem"><span class="rot" id="r-quem">Quem está preenchendo?</span><div class="ops" data-q="quem"></div></div>
+    <div class="q"><label class="rot" for="c-nome">Seu nome</label><input id="c-nome" type="text" name="nome" maxlength="120" autocomplete="name"></div>
+    <div class="duas">
+      <div class="q"><label class="rot" for="c-whatsapp">WhatsApp com DDD</label><input id="c-whatsapp" type="tel" name="whatsapp" maxlength="30" inputmode="tel" autocomplete="tel" placeholder="(11) 98888-7777"></div>
+      <div class="q"><label class="rot" for="c-email">Seu e-mail</label><input id="c-email" type="email" name="email" maxlength="200" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="nome@gmail.com"></div>
+    </div>
+    <div class="q"><label class="rot" for="c-mensagem">Quer contar mais alguma coisa? <small>(opcional)</small></label><textarea id="c-mensagem" name="mensagem" maxlength="2000" placeholder="Ex.: lancei um EP em outubro; abri o show de fulano no Sesc"></textarea></div>
+    <div class="q">
+      <p class="privacidade">Usamos estes dados (nome, WhatsApp, e-mail e links) só para avaliar a abertura e falar com você sobre ela. Eles ficam guardados com segurança pela equipe do Tranquilo, não são vendidos nem compartilhados e podem ser apagados quando você pedir. Saiba mais na <a href="https://tranquilomusica.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
+      <label class="op"><input type="checkbox" name="privacidade" value="sim"><span>Li e concordo com o uso dos meus dados para avaliar a abertura.</span></label>
+    </div>
+  </section>
+
+  <p class="erro" id="erro" role="alert" aria-live="polite"></p>
+  <div class="nav">
+    <button type="button" class="sec" id="voltar" hidden>Voltar</button>
+    <button type="button" class="prim" id="avancar">Continuar</button>
+    <button type="submit" class="prim" id="enviar" hidden>Enviar inscrição</button>
+  </div>
+</form>
+
+<div class="fim oculto" id="fim" role="status" tabindex="-1">
+  <div class="ok" aria-hidden="true"></div>
+  <h2>Recebemos! Obrigado por mandar sua música.</h2>
+  <p>A equipe de agenda vai ouvir e cruzar com as datas abertas. Se encaixar, a gente chama no WhatsApp para combinar.</p>
+  <p class="depois">Enquanto isso, veja a agenda em <a href="https://tranquilomusica.com.br" target="_blank" rel="noopener">tranquilomusica.com.br</a>.</p>
+</div>
+</div>
+</main>
+
+<footer class="rodape"><span>Tranquilo · música ao vivo, de perto</span><a href="https://tranquilomusica.com.br/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a></footer>
+</div>
+<script src="config.js?v=mxjztqea"></script>
+<script src="candidatura-artista.js?v=mxjztqea"></script>
+<script>
+"use strict";
+(function () {
+  const C = window.TQCandArtista, f = document.getElementById("f"), cfg = window.TQ_CONFIG || {}, $ = (id) => document.getElementById(id);
+  const RASCUNHO = "tq-candart-rascunho";
+  const guardar = (v) => { try { v == null ? localStorage.removeItem(RASCUNHO) : localStorage.setItem(RASCUNHO, JSON.stringify(v)); } catch {} };
+  const lerRascunho = () => { try { return JSON.parse(localStorage.getItem(RASCUNHO) || "null"); } catch { return null; } };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  for (const box of document.querySelectorAll("[data-q]")) {
+    const k = box.dataset.q, [, tipo, ops] = C.Q[k], uma = tipo === "uma", dias = box.classList.contains("dias");
+    box.innerHTML = ops.map(([v, r]) => {
+      const txt = dias ? r.slice(0, 3) : r;
+      return `<label class="op"${dias ? ` title="${r}"` : ""}><input type="${uma ? "radio" : "checkbox"}" name="${k}" value="${esc(v)}"${dias ? ` aria-label="${r}"` : ""}><span>${esc(txt)}</span></label>`;
+    }).join("");
+  }
+  if (matchMedia("(min-width:960px)").matches) $("sobre").open = true;
+
+  const u = new URLSearchParams(location.search), origem = {};
+  for (const k of ["utm_source", "utm_medium", "utm_campaign", "utm_content", "ref", "canal", "cidade"]) if (u.get(k)) origem[k] = u.get(k).slice(0, 80);
+  try { if (document.referrer && new URL(document.referrer).host !== location.host) origem.referrer = new URL(document.referrer).hostname.slice(0, 80); } catch {}
+
+  const ler = () => { const d = {}; for (const el of f.elements) { if (!el.name) continue;
+    if (el.type === "checkbox" && el.name !== "privacidade") { (d[el.name] ||= []); if (el.checked) d[el.name].push(el.value); }
+    else if (el.type === "radio") { if (el.checked) d[el.name] = el.value; }
+    else if (el.type === "checkbox") d[el.name] = el.checked ? "sim" : "";
+    else d[el.name] = el.value.trim(); } return d; };
+  const preencher = (d) => { for (const el of f.elements) { if (!el.name || !(el.name in d) || el.name === "privacidade") continue; const v = d[el.name];
+    if (el.type === "checkbox") el.checked = Array.isArray(v) && v.includes(el.value); else if (el.type === "radio") el.checked = v === el.value; else el.value = v; } };
+
+  // Próximas datas da rede (agenda pública). Valor "id|dd/mm · Cidade" (curto: o banco guarda até 60 letras).
+  // Com ?cidade=Campinas no link, mostra só as datas daquela cidade.
+  const fmt = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+  const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const montarDatas = (agenda) => {
+    const hoje = new Date().toISOString().slice(0, 10), so = (u.get("cidade") || "").toLowerCase();
+    const xs = (agenda || []).filter((x) => x.d >= hoje && (!so || String(x.c).toLowerCase() === so)).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 12);
+    if (!xs.length) { $("datas").innerHTML = `<p class="sem-datas">As próximas datas ainda vão ser abertas. Marque as cidades e os dias acima que a gente encaixa você.</p>`; return; }
+    $("datas").innerHTML = xs.map((x) => { const v = `${x.id}|${fmt(x.d)} · ${x.c}`.slice(0, 60), dia = SEMANA[new Date(x.d + "T12:00:00").getDay()];
+      return `<label class="op"><input type="checkbox" name="datas" value="${esc(v)}"><span>${esc(fmt(x.d))} (${dia}) · ${esc(x.c)}<small>${esc(x.h || "")}${x.a?.length ? " · com " + esc(x.a.join(", ")) : ""}</small></span></label>`; }).join("");
+  };
+
+  const passos = [...f.querySelectorAll(".passo")];
+  let atual = 0;
+  const CAMPO = { "Nome artístico": "nome_artistico", "Cidade e estado": "cidade_uf", "Estilo": "generos", "Formação": "formacao", "Um link para ouvir": "video",
+    "Já abriu shows?": "abertura", "Público dos seus shows": "publico", "Cidades onde pode tocar": "cidades", "Quem está preenchendo": "quem",
+    "Seu nome": "nome", "WhatsApp": "whatsapp", "WhatsApp com DDD": "whatsapp", "Seu e-mail": "email", "E-mail válido": "email" };
+  const passoDe = (campo) => passos.find((p) => p.querySelector(`[name="${campo}"]`));
+  const limparFaltas = () => { f.querySelectorAll(".q.falta").forEach((q) => q.classList.remove("falta")); f.querySelectorAll(".msg-falta").forEach((m) => m.remove()); };
+  const marcarFaltas = (rotulos) => { let primeiro = null;
+    for (const r of rotulos) { const campo = CAMPO[r]; const el = campo && f.querySelector(`[name="${campo}"]`); const q = el?.closest(".q"); if (!q) continue;
+      q.classList.add("falta"); if (!q.querySelector(".msg-falta")) q.insertAdjacentHTML("beforeend", `<p class="msg-falta">${r === "WhatsApp com DDD" ? "Inclua o DDD." : r === "E-mail válido" ? "Confira o e-mail (ex.: nome@gmail.com)." : r === "Um link para ouvir" ? "Mande pelo menos um link: vídeo, Spotify ou Instagram." : "Responda para continuar."}</p>`);
+      primeiro ||= el; }
+    return primeiro; };
+  const faltaNoPasso = (p) => C.faltando(ler()).filter((r) => { const c = CAMPO[r]; return c && passoDe(c) === p; });
+
+  const mostrar = (i, foco = true) => {
+    atual = Math.max(0, Math.min(i, passos.length - 1));
+    passos.forEach((p, j) => { p.hidden = j !== atual; });
+    const ultimo = atual === passos.length - 1;
+    $("voltar").hidden = atual === 0; $("avancar").hidden = ultimo; $("enviar").hidden = !ultimo;
+    $("pNome").textContent = passos[atual].dataset.nome; $("pConta").textContent = `Etapa ${atual + 1} de ${passos.length}`;
+    const pct = Math.round(((atual + 1) / passos.length) * 100); $("pBarra").firstElementChild.style.width = pct + "%"; $("pBarra").setAttribute("aria-valuenow", pct);
+    if (foco) { passos[atual].querySelector("h2").focus({ preventScroll: true }); $("cartao").scrollIntoView({ block: "start" }); }
+    guardar({ d: ler(), passo: atual });
+  };
+  const limparRespondidas = (d = ler()) => {
+    const temLink = d.video || d.spotify || d.instagram;
+    for (const q of f.querySelectorAll(".q.falta")) { const el = q.querySelector("[name]"); const v = d[el?.name];
+      if ((el.name === "video" && temLink) || (v && (!Array.isArray(v) || v.length) && !(el.name === "whatsapp" && String(v).replace(/\D/g, "").length < 10))) { q.classList.remove("falta"); q.querySelector(".msg-falta")?.remove(); } }
+    if (!f.querySelector(".q.falta")) $("erro").textContent = "";
+  };
+  f.addEventListener("change", () => { limparRespondidas(); guardar({ d: ler(), passo: atual }); });
+  f.addEventListener("input", (e) => { if (e.target.matches("input[type=text],input[type=tel],input[type=email],textarea")) { limparRespondidas(); clearTimeout(f._t); f._t = setTimeout(() => guardar({ d: ler(), passo: atual }), 400); } });
+  addEventListener("pagehide", () => { if (!f.classList.contains("oculto")) guardar({ d: ler(), passo: atual }); });
+  f.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input[type=text],input[type=tel],input[type=email]")) { e.preventDefault(); if (!$("avancar").hidden) $("avancar").click(); } });
+
+  $("avancar").addEventListener("click", () => {
+    const falta = faltaNoPasso(passos[atual]); limparFaltas();
+    if (falta.length) { $("erro").textContent = "Falta: " + falta.join(", ") + "."; marcarFaltas(falta)?.focus(); return; }
+    $("erro").textContent = ""; mostrar(atual + 1);
+  });
+  $("voltar").addEventListener("click", () => { limparFaltas(); $("erro").textContent = ""; mostrar(atual - 1); });
+  $("recomecar").addEventListener("click", () => { guardar(null); f.reset(); $("retomou").hidden = true; limparFaltas(); mostrar(0); });
+
+  const iniciar = () => {
+    const r = lerRascunho();
+    if (r?.d && Object.values(r.d).some((v) => (Array.isArray(v) ? v.length : v))) { preencher(r.d); $("retomou").hidden = false; mostrar(r.passo || 0, false); }
+    else mostrar(0, false);
+  };
+  fetch("public.json", { cache: "no-cache" }).then((r) => r.json()).then((p) => montarDatas(p.agenda)).catch(() => montarDatas([])).finally(iniciar);
+
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); const erro = $("erro"), bt = $("enviar"), d = ler(); limparFaltas();
+    const falta = C.faltando(d);
+    if (falta.length) { const p = passoDe(CAMPO[falta[0]]); if (p) mostrar(passos.indexOf(p)); erro.textContent = "Falta: " + falta.join(", ") + "."; marcarFaltas(falta)?.focus(); return; }
+    if (d.privacidade !== "sim") { erro.textContent = "Para enviar, marque que concorda com o aviso de privacidade."; f.querySelector('[name="privacidade"]').focus(); return; }
+    erro.textContent = ""; bt.disabled = true; bt.textContent = "Enviando…";
+    try {
+      if (cfg.supabaseUrl && cfg.supabaseAnonKey) {
+        const r = await fetch(cfg.supabaseUrl + "/rest/v1/rpc/enviar_candidatura_artista", { method: "POST", headers: { apikey: cfg.supabaseAnonKey, Authorization: "Bearer " + cfg.supabaseAnonKey, "Content-Type": "application/json" }, body: JSON.stringify({ d, o: origem }) });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || "Não foi possível enviar agora. Tente de novo em instantes."); }
+      } else {
+        // Modo demonstração (sem banco): guarda no navegador, no mesmo lugar que o portal de demonstração lê.
+        const db = JSON.parse(localStorage.getItem("tq-demo-v1") || "{}"), p = C.pontuar(d);
+        (db.candArt ||= []).push({ id: "candart-" + Date.now(), criado_em: new Date().toISOString(), dados: d, origem, cidade: C.cidadeDe(d.cidade_uf), score: p.score, faixa: p.faixa, motivos: p.motivos, alertas: p.alertas, status: "nova" });
+        localStorage.setItem("tq-demo-v1", JSON.stringify(db));
+      }
+      guardar(null);
+      f.classList.add("oculto"); const fim = $("fim"); fim.classList.remove("oculto"); fim.focus(); $("cartao").scrollIntoView({ block: "start" });
+    } catch (e) { erro.textContent = String(e.message || e); bt.disabled = false; bt.textContent = "Enviar inscrição"; }
+  });
+})();
+</script>
+</body>
+</html>
