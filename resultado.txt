@@ -1,0 +1,6 @@
+OK    integração em uso: Portal da Rede – Candidatas
+OK    Eventos: acessível (5 linhas lidas no teste)
+OK    Casas de Shows: acessível (5 linhas lidas no teste)
+OK    Base de conhecimento: acessível (5 linhas lidas no teste)
+OK    Artistas e bandas: acessível (5 linhas lidas no teste)
+commit 16a150a1079626b7eb48a13c3816b78b297ef8d6 em 2026-12-12T05:47:49Z (schedule)
