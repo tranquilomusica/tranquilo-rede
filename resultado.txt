@@ -1,0 +1,13 @@
+resultado success
+evento schedule
+segredo 1
+notion 1
+em 2026-12-12T05:47:40Z
+commit 16a150a1079626b7eb48a13c3816b78b297ef8d6
+--- linhas finais ---
+Código sem minificar (esbuild não instalado)
+Fonte: API do Notion
+253 eventos (+ 191 propostas só no funil) · 197 realizados · 10 futuros · 16 cidades
+Bases do Notion (API do Notion): 227 casas (35 com eventos) · 1227 artistas (334 com eventos)
+225 pacotes de acesso (188 artistas, 35 casas, equipe, adm)
+Publicado em gh-pages.
