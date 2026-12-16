@@ -1167,7 +1167,7 @@ const TQConta = (() => {
     g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
-    g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["demanda", "Demanda"]]],
+    g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["links_canal", "Links por canal"], ["demanda", "Demanda"]]],
     g_adm: ["Administração", [["estrategia", "O que está dando certo"], ["rodada_design", "Rodada de design"], ["plano_dezembro", "Plano de dezembro"], ["pessoas", "Pessoas"], ["prontidao", "Prontidão"], ["relatos", "Relatos"], ["piloto", "Casas a convidar"], ["desempenho", "Desempenho da equipe"], ["historico", "Histórico de alterações"], ["acessos", "Acessos"]]],
   };
   // Fichas dos artistas (handoff, 01/12/2026): toda a equipe lê; CPF/RG/banco só a Agenda e a administração.
@@ -1236,7 +1236,7 @@ const TQConta = (() => {
       const convida = S.conta.perfil.tipo === "adm" || !(S.conta.perfil.areas || []).length || (S.conta.perfil.areas || []).some((a) => ["agenda", "operacoes"].includes(a));
       return [...gruposEquipe(), ...(convida ? [["convites", "Convidar"]] : []), ...REFERENCIA.filter(([k]) => k !== "duvidas"), ["conta", "Conta"]];
     }
-    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], campanhas: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
+    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], campanhas: ["marketing"], links_canal: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
     const visivel = base.filter(([k]) => (!precisa[k] || precisa[k].some(temArea)) && (!soAdm.has(k) || !comAreas()));
     return [...visivel, ...doPac.filter(([k]) => !visivel.some(([x]) => x === k)), ["conta", "Conta"]];
   }
@@ -3063,6 +3063,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     piloto() { return telaPiloto(); },
     candidatas() { return telaCandidatas(); },
     candidatos_art() { return telaCandArtistas(); },
+    links_canal() { return telaLinksCanal(); },
     evolucao() { return telaEvolucao(); },
     acompanhamento() {
       const E = S.eq; if (!E) { carregarEquipe(); return carregando("o acompanhamento"); }
@@ -4911,6 +4912,45 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
   const ORDEM_ST_ART = { nova: 0, chamar: 1, talvez: 2, convidada: 3, nao_agora: 4 };
   const NOME_ST_ART = { nova: "Nova", chamar: "Chamar", talvez: "Talvez", convidada: "Convidada", nao_agora: "Não agora" };
   function carregarCandArt() { if (S.candArt !== undefined) return; S.candArt = null; api.candArtistas().then((r) => { S.candArt = r || []; render(); }).catch((e) => { S.candArt = { erro: traduz(e.message || "") }; render(); }); }
+  // Gerador de links por canal (Marina, 16/12/2026): um padrão só de origem (UTM) para todo link de divulgação,
+  // para a conversão por canal ser comparável. Tudo no navegador: nada é gravado.
+  const PADRAO_CANAIS = [
+    ["Instagram: feed / bio", "instagram", "social"], ["Instagram: stories", "instagram", "stories"], ["Instagram: perfil do artista", "instagram", "artista"],
+    ["Instagram: perfil da casa", "instagram", "casa"], ["TikTok", "tiktok", "social"], ["WhatsApp: grupos e listas", "whatsapp", "comunidade"],
+    ["WhatsApp: mensagem direta", "whatsapp", "direto"], ["E-mail para a base", "email", "base"], ["Anúncio Meta (Instagram/Facebook)", "meta", "pago"],
+    ["Anúncio Google", "google", "pago"], ["Indicação / boca a boca", "indicacao", "boca-a-boca"], ["Parceiro (mídia, influenciador)", "parceiro", "parceria"],
+    ["Cartaz, flyer ou QR code", "qrcode", "offline"],
+  ];
+  const slugCanal = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  function linkComOrigem(destino, canal, campanha, conteudo) {
+    let u; try { u = new URL(String(destino || "").trim()); } catch { return null; }
+    if (!/^https?:$/.test(u.protocol)) return null;
+    const c = PADRAO_CANAIS[canal]; if (!c) return null;
+    u.searchParams.set("utm_source", c[1]); u.searchParams.set("utm_medium", c[2]);
+    if (slugCanal(campanha)) u.searchParams.set("utm_campaign", slugCanal(campanha));
+    if (slugCanal(conteudo)) u.searchParams.set("utm_content", slugCanal(conteudo)); else u.searchParams.delete("utm_content");
+    return u.href;
+  }
+  function telaLinksCanal() {
+    if (!(S.conta?.perfil.tipo === "adm" || temArea("marketing"))) return `<div class="alert"><b>Esta tela é do Marketing.</b></div>`;
+    const site = location.href.replace(/[#?].*$/, "");
+    return `<div class="tag">Campanhas</div><h1>Links por canal</h1>
+    <p class="sub">Um padrão só para todo link de divulgação (ingresso, página do show, Seja parceira, Seja artista). Com o mesmo nome em todo lugar, dá para comparar clique e venda por canal sem adivinhar.</p>
+    <div class="card" data-gerador-link>
+      <label class="fcampo"><b>Para onde o link leva</b><input id="glDestino" type="url" inputmode="url" maxlength="500" placeholder="https://www.ingresse.com/... ou a página do show" value="${esc(S.glDestino || "")}"></label>
+      <div class="fgrid"><label class="fcampo"><b>Canal</b><select id="glCanal">${PADRAO_CANAIS.map(([n], i) => `<option value="${i}"${String(S.glCanal ?? 0) === String(i) ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <label class="fcampo"><b>Campanha</b><input id="glCampanha" maxlength="80" placeholder="ex.: apresenta-campinas-2026-01" value="${esc(S.glCampanha || "")}"></label></div>
+      <label class="fcampo"><b>Peça (opcional)</b><input id="glConteudo" maxlength="80" placeholder="ex.: reels-teaser, flyer-1" value="${esc(S.glConteudo || "")}"></label>
+      <p class="muted" style="font-size:12px;margin:2px 0 8px">Campanha: <b>formato-cidade-ano-mês</b>, em minúsculas e sem acento (o portal ajusta sozinho). Uma campanha por data ou ação.</p>
+      <div class="barra-acoes"><button class="btn pri" data-gerar-link>Gerar o link</button></div>
+      <div id="glSaida" role="status" aria-live="polite"></div>
+    </div>
+    <h2>O padrão</h2>
+    <div style="overflow-x:auto"><table class="t" style="font-size:13px"><thead><tr><th>Canal</th><th>utm_source</th><th>utm_medium</th></tr></thead><tbody>${PADRAO_CANAIS.map(([n, s, m]) => `<tr><td>${esc(n)}</td><td><code>${s}</code></td><td><code>${m}</code></td></tr>`).join("")}</tbody></table></div>
+    <ul class="passos md-lista" style="margin-top:12px"><li><b>Um link por canal e por peça.</b> O mesmo link em dois canais mistura os números.</li>
+    <li><b>Ingresso:</b> gere a partir do link do evento na Ingresse. A venda por canal aparece lá quando a conta do evento tiver o Google Analytics ou o pixel ligado (a conferir em cada evento).</li>
+    <li><b>Páginas do portal</b> (<span style="word-break:break-all">${esc(site)}</span>, Seja parceira, Seja artista): a origem já fica gravada em cada inscrição.</li></ul>`;
+  }
   const CANAIS_ART = [["Instagram (feed)", "instagram", "social", "aberturas"], ["Instagram (stories)", "instagram", "stories", "aberturas"], ["Grupos de WhatsApp de músicos", "whatsapp", "comunidade", "aberturas"],
     ["Artistas da rede indicando", "indicacao", "boca-a-boca", "aberturas"], ["Campanha paga", "meta", "pago", "aberturas"], ["E-mail para a base", "email", "base", "aberturas"]];
   function linksSejaArtista(aberto) {
@@ -6400,6 +6440,19 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     // ---------- primeiro acesso, convites e avisos ----------
     if (t.closest("[data-mudar-senha]")) { pedirSenha(true); return; }
+    if (t.closest("[data-gerar-link]")) {
+      S.glDestino = $("#glDestino").value.trim(); S.glCanal = $("#glCanal").value; S.glCampanha = $("#glCampanha").value; S.glConteudo = $("#glConteudo").value;
+      const l = linkComOrigem(S.glDestino, +S.glCanal, S.glCampanha, S.glConteudo), out = $("#glSaida");
+      if (!l) { out.innerHTML = `<div class="err">Cole o endereço completo, começando com https://</div>`; return; }
+      if (!slugCanal(S.glCampanha)) { out.innerHTML = `<div class="err">Escreva o nome da campanha (ex.: apresenta-campinas-2026-01).</div>`; return; }
+      out.innerHTML = `<p style="margin:10px 0 6px"><b>Link pronto:</b></p><p data-link-gerado style="font-size:13px;word-break:break-all;background:var(--soft,#f4f4f4);padding:8px;border-radius:6px">${esc(l)}</p><div class="barra-acoes"><button class="btn sm" data-copiar-link="${esc(l)}">Copiar</button><span class="muted" style="font-size:12px" data-copiado></span></div>`;
+      return;
+    }
+    if (t.closest("[data-copiar-link]")) {
+      const l = t.closest("[data-copiar-link]").dataset.copiarLink, av = $("[data-copiado]");
+      try { await navigator.clipboard.writeText(l); if (av) av.textContent = "copiado"; } catch { const p = $("[data-link-gerado]"); if (p) { const r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); } if (av) av.textContent = "selecionado: use Ctrl+C"; }
+      return;
+    }
     if (t.closest("[data-mudar-nome]")) {
       const p = S.emp?.perfil || S.conta.perfil, linha = $("#meuNomeLinha"); if (!linha) return;
       linha.innerHTML = `<input id="meuNome" maxlength="120" value="${esc(p.nome || "")}" aria-label="Seu nome" style="max-width:260px"> <button class="btn sm pri" data-salvar-nome>Salvar</button> <button class="btn sm" data-cancelar-nome>Cancelar</button><div class="err" role="status" aria-live="polite" id="nomeErr"></div>`;

@@ -112,6 +112,7 @@ const TQTour = (() => {
         { titulo: "Contratos", cobre: ["g_contratos", "documentos"], ...N7, texto: "Em Contratos você prepara o contrato a partir do modelo: os dados já vêm da Ficha (casa) ou da ficha do artista. A pessoa baixa o PDF já assinado pelo Tranquilo, assina e envia de volta; você vê \"Assinado · arquivo recebido\".", itens: ["A Isa libera o contrato do artista; o Gui, o da casa."], ir: ["documentos", "Abrir contratos"] },
         // Bruno · Marketing
         { titulo: "Marketing: campanhas", soSe: "campanhas", cobre: ["g_campanhas", "campanhas", "demanda"], ...N7, texto: "Você cuida da divulgação. Em Campanhas vê o andamento de cada casa (dias feitos e atrasados) e carrega ou atualiza a campanha de uma casa com o arquivo.", itens: [], ir: ["campanhas", "Abrir campanhas"] },
+        { titulo: "Links por canal", cobre: ["links_canal"], novo: "2026-12-16T15:00:00Z", texto: "Em Campanhas › Links por canal você gera o link de cada divulgação no padrão único de origem (UTM): escolhe o canal, escreve a campanha e copia. Com o mesmo nome em todo lugar, a conversão por canal fica comparável." },
         { titulo: "Materiais, Base e Método", cobre: ["materiais", "base", "metodo"], ...N7, texto: "Junto da Conta ficam Materiais (guias e documentos que abrem dentro da página; Operações e Marketing publicam versões novas), a Base de conhecimento e o Método.", itens: [], ir: ["materiais", "Abrir materiais"] },
         CONTA(" Aqui também dá para mudar a sua senha."),
       ],

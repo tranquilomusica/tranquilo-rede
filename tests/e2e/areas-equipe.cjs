@@ -41,7 +41,7 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     const mk = await abas();
     ok(mk.includes('campanhas') && !mk.includes('datas_portal') && !mk.includes('documentos') && !mk.includes('prontidao') && !mk.includes('relatos'), `Marketing: abas da área (${mk.join(', ')})`);
     // 01/12/2026: Marketing também lê as Fichas dos artistas (handoff: release, fotos, equipe), sem CPF/RG/banco.
-    ok(JSON.stringify(mk) === JSON.stringify(['hoje', 'acompanhamento', 'feito', 'geral', 'painel', 'campanhas', 'candidatas', 'demanda', 'fichas_artistas', 'materiais', 'base', 'metodo', 'conta']), `Marketing (júnior): telas da área e as fichas dos artistas, sem Convidar (${mk.join(', ')})`);
+    ok(JSON.stringify(mk) === JSON.stringify(['hoje', 'acompanhamento', 'feito', 'geral', 'painel', 'campanhas', 'candidatas', 'candidatos_art', 'links_canal', 'demanda', 'fichas_artistas', 'materiais', 'base', 'metodo', 'conta']), `Marketing (júnior): telas da área e as fichas dos artistas, sem Convidar (${mk.join(', ')})`);
     { const r = await p.evaluate(() => { const ks = [...TQConta.abas().map(([k]) => k), ...TQConta.abas().flatMap(([k]) => k.startsWith('g_') ? TQConta.subsDoGrupo(k).map(([x]) => x) : [])]; return { rot: TQConta.roteiroConta(), falta: TQTour.semTutorial('eq_areas', ks) }; });
       ok(r.rot === 'eq_areas' && !r.falta.length, `tutorial da área Marketing: cobre o menu inteiro${r.falta.length ? ' (faltam ' + r.falta.join(', ') + ')' : ''}`); }
     await ir('hoje');
