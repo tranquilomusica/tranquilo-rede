@@ -1687,17 +1687,20 @@ function telaBaseNotion(tipo) {
   const sts = [...new Set(L.map((r) => bnStatus(tipo, r)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const sem = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const q = sem(f.q);
+  const temMat = (r) => !!(r.mat?.length || r.matArq), algumMat = tipo === "artistas" && L.some(temMat);
   const ls = L.filter((r) => (!f.cid || bnCidade(tipo, r) === f.cid) && (!f.st || (f.st === "__sem" ? !bnStatus(tipo, r) : bnStatus(tipo, r) === f.st))
+      && (!f.mat || (f.mat === "com" ? temMat(r) : !temMat(r)))
       && (!q || sem([r.n, bnCidade(tipo, r), (r.gen || []).join(" "), r.ig, r.slug].join(" ")).includes(q)))
     .sort((a, b) => (b.ev?.length || 0) - (a.ev?.length || 0) || a.n.localeCompare(b.n, "pt-BR"));
   const vis = ls.slice(0, f.n), comEv = L.filter((r) => r.ev?.length).length;
   const linha = (r) => `<div class="row card bn-linha" data-bn="${tipo}:${esc(r.id)}" tabindex="0" role="button" style="margin:0;padding:10px 14px"><span><b>${esc(r.n || "(sem nome)")}</b> <span class="muted" style="font-size:13px">· ${esc(bnCidade(tipo, r) || "cidade não informada")}${tipo === "casas" && (r.cp || r.cs) ? ` · ${fmt(r.cp || r.cs)} pessoas` : ""}${tipo === "artistas" && r.gen?.length ? ` · ${esc(r.gen.join(", "))}` : ""}</span></span>
-    <span style="display:flex;gap:8px;align-items:center">${bnBadge(bnStatus(tipo, r))}<span class="muted" style="font-size:13px">${r.ev?.length ? `${r.ev.length} ${r.ev.length === 1 ? "evento" : "eventos"}` : "sem eventos"}</span></span></div>`;
+    <span style="display:flex;gap:8px;align-items:center">${algumMat && temMat(r) ? '<span class="badge" title="Tem material de divulgação na ficha">material</span>' : ""}${bnBadge(bnStatus(tipo, r))}<span class="muted" style="font-size:13px">${r.ev?.length ? `${r.ev.length} ${r.ev.length === 1 ? "evento" : "eventos"}` : "sem eventos"}</span></span></div>`;
   return `<div class="tag">${Tit} · base do Notion</div><h1>${fmt(L.length)} ${nome} na base</h1>
   <p class="sub">Tudo o que está na base ${Tit} do Notion, com busca e filtros. ${comEv} ${comEv === 1 ? "tem" : "têm"} eventos na rede. Toque numa linha para ver a ficha completa, o histórico e a sugestão por histórico. ${S.pac.perfil === "adm" ? "Como administração, você vê também os campos sensíveis (quando a base vem pela API do Notion)." : "Contatos, dados fiscais, bancários e cachês ficam só com a administração: use \"Abrir no Notion\"."}</p>
   <div class="filters"><input id="bnQ" data-bn-tipo="${tipo}" placeholder="Buscar nome, cidade, gênero, Instagram" value="${esc(f.q)}" aria-label="Buscar na base">
     <select id="bnCid" data-bn-tipo="${tipo}" aria-label="Filtrar por cidade"><option value="">Todas as cidades</option>${cids.map((c) => `<option${c === f.cid ? " selected" : ""}>${esc(c)}</option>`).join("")}</select>
-    <select id="bnSt" data-bn-tipo="${tipo}" aria-label="Filtrar por status"><option value="">Todos os status</option>${sts.map((s) => `<option${s === f.st ? " selected" : ""}>${esc(s)}</option>`).join("")}<option value="__sem"${f.st === "__sem" ? " selected" : ""}>Sem status</option></select></div>
+    <select id="bnSt" data-bn-tipo="${tipo}" aria-label="Filtrar por status"><option value="">Todos os status</option>${sts.map((s) => `<option${s === f.st ? " selected" : ""}>${esc(s)}</option>`).join("")}<option value="__sem"${f.st === "__sem" ? " selected" : ""}>Sem status</option></select>
+    ${algumMat ? `<select id="bnMat" data-bn-tipo="${tipo}" aria-label="Filtrar por material"><option value="">Com e sem material</option><option value="com"${f.mat === "com" ? " selected" : ""}>Com material de divulgação</option><option value="sem"${f.mat === "sem" ? " selected" : ""}>Sem material (falta pedir)</option></select>` : ""}</div>
   <p class="muted" style="font-size:13px" id="bnConta">${ls.length === L.length ? `${fmt(ls.length)} ${nome}` : `${fmt(ls.length)} de ${fmt(L.length)} ${nome}`} · mostrando ${vis.length}</p>
   <div class="list" id="bnLista">${vis.map(linha).join("") || vazio("Nada com estes filtros", "Tente limpar a busca ou trocar a cidade.")}</div>
   ${ls.length > vis.length ? `<div class="barra-acoes"><button class="btn" data-bn-mais="${tipo}">Mostrar mais ${Math.min(30, ls.length - vis.length)}</button><button class="btn" data-bn-tudo="${tipo}">Mostrar todos (${fmt(ls.length)})</button></div>` : ""}
@@ -1709,8 +1712,14 @@ function fichaBase(tipo, id) {
   const campos = Object.entries(BN_ROT).filter(([k]) => r[k] != null && r[k] !== "" && !(Array.isArray(r[k]) && !r[k].length) && !(k === "ja" && !r[k]));
   const kv = (pares) => `<dl class="kv">${pares.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${bnValor(v)}</dd>`).join("")}</dl>`;
   const vinc = TQConta.vinculoBase?.(tipo, r) || "";
-  $("#dlgIn").innerHTML = `<div class="tag">${tipo === "casas" ? "Casa" : "Artista"} · base do Notion</div><h2 style="margin-top:4px">${esc(r.n)}</h2>
+  const foto = /^https:\/\/\S+$/i.test(r.foto || "") ? `<img src="${escHref(r.foto)}" alt="Foto de ${esc(r.n)}" loading="lazy" referrerpolicy="no-referrer" data-bn-foto style="width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none" onerror="this.remove()">` : "";
+  const matLinks = (r.mat || []).filter((m) => /^https:\/\/\S+$/i.test(m.u || ""));
+  const material = tipo !== "artistas" ? "" : `<h3>Material de divulgação</h3><div data-bn-material>${matLinks.length || r.matArq
+    ? `<div class="list">${matLinks.map((m) => `<div class="row" style="font-size:14px"><a href="${escHref(m.u)}" target="_blank" rel="noopener">${esc(m.t || "Abrir material")}</a><span class="muted">${esc((m.u.match(/^https:\/\/(?:www\.)?([^/]+)/) || [])[1] || "")}</span></div>`).join("")}</div>${r.matArq ? `<p class="muted" style="font-size:13px;margin:6px 0 0">${r.matArq} ${r.matArq === 1 ? "arquivo enviado" : "arquivos enviados"} direto no Notion: use "Abrir no Notion".</p>` : ""}`
+    : `<p class="muted" style="margin:0">Ainda não tem material na página do Notion. Para aparecer aqui, coloque o link (Drive, Dropbox…) numa seção "Material de divulgação" na página do artista; o portal puxa na próxima atualização.</p>`}</div>`;
+  $("#dlgIn").innerHTML = `<div class="tag">${tipo === "casas" ? "Casa" : "Artista"} · base do Notion</div><div style="display:flex;gap:12px;align-items:center;margin-top:4px">${foto}<h2 style="margin:0">${esc(r.n)}</h2></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px">${bnBadge(bnStatus(tipo, r))}<span class="badge">${evs.length} ${evs.length === 1 ? "evento" : "eventos"} na rede</span></div>
+  ${material}
   ${kv(campos.map(([k]) => [BN_ROT[k], r[k]]))}
   ${Object.keys(r.x || {}).length ? `<h3>Mais da base</h3>${kv(Object.entries(r.x))}` : ""}
   ${r.priv && Object.keys(r.priv).length ? `<h3>Só administração (sensível)</h3><div class="alert warn" style="margin:0 0 8px">Dados pessoais, fiscais, bancários e valores. Não copie para grupos nem documentos abertos.</div>${kv(Object.entries(r.priv))}` : ""}
@@ -1741,10 +1750,10 @@ function fichaPor(tipo, nome) {
 // Menu lateral: as abas de cada perfil agrupadas pelo que a pessoa vai fazer.
 const GRUPOS = [
   ["Sua casa", ["datas_casa", "ficha", "equipe_g", "disp_g", "contr_g"]],
-  ["Sua área", ["passos", "inscricao", "disp_artista", "contratos_meus", "art_mkt", "meu_hist"]],
+  ["Sua área", ["passos", "inscricao", "disp_artista", "contratos_meus", "reembolsos", "art_mkt", "meu_hist"]],
   ["Seu trabalho", ["g_hoje", "g_datas", "g_artistas", "g_casas", "g_contratos", "g_campanhas", "convites", "g_adm"]],
   ["Agora", ["hoje", "feito", "geral", "inicio", "painel", "datas_portal", "lado_a_lado", "minha_funcao", "trilha", "campanha", "funil", "prospeccao", "preocupacao", "operacao", "agenda", "minhas"]],
-  ["Entrada na rede", ["fichas_artistas", "casas_cad", "trilhas", "agenda_casas", "prontidao", "documentos", "pessoas", "historico"]],
+  ["Entrada na rede", ["fichas_artistas", "casas_cad", "trilhas", "agenda_casas", "prontidao", "documentos", "reembolsos_eq", "pessoas", "historico"]],
   ["A rede", ["estrategia", "datas", "artistas", "casas", "pracas", "demanda", "campanhas", "relatos"]],
   ["Seu cadastro", ["cadastro_casa", "equipe_casa"]],
   ["Ajuda", ["materiais", "base", "metodo", "roteiro", "duvidas", "acessos"]],
@@ -1805,6 +1814,8 @@ const ICONES = {
   campanha: ic('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>'),
   campanhas: ic('<path d="M4 10v4h3l6 4V6L7 10z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>'),
   materiais: ic('<path d="M5 4h10l4 4v12H5z"/><path d="M9 12l2 2 4-4"/>'),
+  reembolsos: ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>'),
+  reembolsos_eq: ic('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>'),
   documentos: ic('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>'),
   duvidas: ic('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17v.5"/>'),
   relatos: ic('<path d="M4 5h16v11H8l-4 4z"/><path d="M12 8v3M12 13.5v.5"/>'),
@@ -1917,8 +1928,8 @@ document.addEventListener("input", (ev) => {
   S.tbn = setTimeout(() => { render(); const i = $("#bnQ"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 200);
 });
 document.addEventListener("change", (ev) => {
-  const el = ev.target; if (el.id !== "bnCid" && el.id !== "bnSt") return;
-  const f = S.bn[el.dataset.bnTipo]; f[el.id === "bnCid" ? "cid" : "st"] = el.value; f.n = 30; render();
+  const el = ev.target; if (el.id !== "bnCid" && el.id !== "bnSt" && el.id !== "bnMat") return;
+  const f = S.bn[el.dataset.bnTipo]; f[{ bnCid: "cid", bnSt: "st", bnMat: "mat" }[el.id]] = el.value; f.n = 30; render();
 });
 document.addEventListener("input", (ev) => {
   if (ev.target.id !== "faqQ") return;

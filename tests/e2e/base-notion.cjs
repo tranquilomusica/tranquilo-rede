@@ -46,6 +46,23 @@ const COD = {}; for (const [t, c] of fs.readFileSync(process.env.ACESSOS || '/tm
     const da = await p.textContent('#dlgIn');
     ok(/Sugestão POR HISTÓRICO — confirmar com a artista/.test(da) && /já tocou em .*formatos:/.test(da), 'ficha da artista: cidades e formatos em que já tocou');
     await p.keyboard.press('Escape');
+    // 2b. Material de divulgação (pedido da Zerrinha, 17/12/2026): foto, links do Drive e filtro "sem material".
+    await ctx.route('https://i.scdn.co/**', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
+    const id0 = (await p.getAttribute('#bnLista [data-bn]', 'data-bn')).split(':')[1];
+    await p.evaluate((id) => { const a = S.pac.notion.artistas.find((x) => x.id === id); a.foto = 'https://i.scdn.co/image/teste'; a.mat = [{ t: 'Fotos no Google Drive', u: 'https://drive.google.com/drive/folders/teste' }]; a.matArq = 2; S.bn = {}; render(); }, id0);
+    await p.waitForSelector('#bnMat');
+    ok(/material/.test(await p.textContent('#bnLista [data-bn]')), 'lista: marca quem tem material');
+    await p.click('#bnLista [data-bn]'); await p.waitForTimeout(300);
+    ok(await p.getAttribute('#dlgIn [data-bn-material] a', 'href') === 'https://drive.google.com/drive/folders/teste' && /2 arquivos enviados direto no Notion/.test(await p.textContent('#dlgIn [data-bn-material]')), 'ficha: Material de divulgação com o link do Drive e os arquivos do Notion');
+    ok(await p.getAttribute('#dlgIn [data-bn-foto]', 'src') === 'https://i.scdn.co/image/teste', 'ficha: foto do artista (ícone da página do Notion)');
+    await p.keyboard.press('Escape');
+    await p.selectOption('#bnMat', 'sem'); await p.waitForTimeout(200);
+    ok(!/\bmaterial\b/.test(await p.textContent('#bnLista')) && (await p.$$('#bnLista [data-bn]')).length > 0, 'filtro "Sem material (falta pedir)"');
+    await p.selectOption('#bnMat', ''); await p.waitForTimeout(100);
+    await p.evaluate(() => { S.bn = { artistas: { q: '', cid: '', st: '', n: 30 } }; render(); });
+    const semMat = await p.$$eval('#bnLista [data-bn]', (xs) => xs.findIndex((x) => !/material/.test(x.textContent))); await (await p.$$('#bnLista [data-bn]'))[semMat].click(); await p.waitForTimeout(300);
+    ok(/Ainda não tem material na página do Notion/.test(await p.textContent('#dlgIn')), 'ficha sem material explica como colocar');
+    await p.keyboard.press('Escape');
     // 3. Público: nada das bases.
     const pub = await (await p.request.get(B + 'public.json')).text();
     ok(!/open\.spotify\.com|Status de curadoria|Avaliação \(padrão/.test(pub), 'public.json não leva nada das bases');

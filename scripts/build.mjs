@@ -13,7 +13,7 @@ import path from 'node:path';
 import {
   eventosDoRetrato, lineupDoRetrato, baseDoRetrato, eventosDaApi, baseDaApi, titulosDaApi, textoDaPaginaApi, normalizar, chave, conferirVazamento, confirmadaParaAgenda,
 } from './dados.mjs';
-import { casasDaApi, artistasDaApi, casasDoRetrato, artistasDoRetrato, montarBases } from './bases.mjs';
+import { casasDaApi, artistasDaApi, casasDoRetrato, artistasDoRetrato, montarBases, anexarMateriais } from './bases.mjs';
 
 // Título como o site oficial mostra: sem a data na frente e sem a casa entre parênteses no fim.
 const tituloPublico = (n) => (n || '').replace(/^\d{2}\/\d{2}\/\d{4}\s+—\s+/, '').replace(/\s+\([^()]*\)\s*$/, '').replace(/\s+—\s*$/, '').trim() || null;
@@ -75,6 +75,16 @@ casasB ||= await casasDoRetrato(); artistasB ||= await artistasDoRetrato();
 casasB = casasB.filter((c) => !EH_TESTE.test(c.n || '')); artistasB = artistasB.filter((a) => !EH_TESTE.test(a.n || ''));
 const apelidos = JSON.parse(await readFile(path.join(RAIZ, 'data/referencias.json'), 'utf8')).artistas || {};
 const bases = montarBases(casasB, artistasB, eventos, apelidos);
+// Material de divulgação (pedido da Zerrinha, 17/12/2026): lê o corpo da página dos artistas que já tocaram ou estão aprovados.
+if (token && fonteBases === 'API do Notion') {
+  try {
+    const alvo = bases.equipe.artistas.filter((a) => a.ev?.length || /aprovad/i.test(a.st || ''));
+    const com = await anexarMateriais(token, alvo);
+    const porId = new Map(alvo.map((a) => [a.id, a]));
+    for (const a of bases.adm.artistas) { const o = porId.get(a.id); if (o?.mat) a.mat = o.mat; if (o?.matArq) a.matArq = o.matArq; }
+    console.log(`Material de divulgação: ${com} de ${alvo.length} artistas com material na página.`);
+  } catch (e) { console.error(`Material de divulgação: a API respondeu ${e.status || 'com erro'}; a ficha segue sem material.`); }
+}
 
 // ---------- 2. códigos de acesso ----------
 const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

@@ -9,7 +9,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { consultarTudo, valor, titulosDaApi, chave } from './dados.mjs';
+import { consultarTudo, valor, titulosDaApi, chave, notion } from './dados.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CASAS_DS = '31e83bbf-4e84-8013-b34e-000b5103d685';
@@ -94,8 +94,68 @@ async function lerBase(token, ds, base) {
         .split(/[;\n•]+/).map((s) => s.replace(/["“”-]/g, '').trim()).filter((s) => s.length > 1 && !/\d{3}/.test(s));
     }
     r.n = texto(r.n);
+    if (base === 'artistas') { const f = fotoDaPagina(pg); if (f) r.foto = f; }
     return r;
   });
+}
+
+// ---------- material do artista (pedido da Zerrinha, 17/12/2026) ----------
+// "colocar aqui na ficha um lugar para o material do artista... só pra visualização". O material fica no CORPO da página do
+// Notion (seção "Material de divulgação" com o link do Drive) e a foto é o ícone/capa da página (imagem do Spotify).
+// Só vão links http(s) da seção de material (nunca e-mail, telefone ou WhatsApp) e só a foto externa: arquivo enviado ao
+// Notion tem link que expira em 1 hora, então vira apenas a contagem (matArq) e a pessoa abre no Notion.
+const URL_OK = /^https:\/\/[^\s]+$/i;
+const LINK_PROIBIDO = /^(mailto|tel|sms|whatsapp):|wa\.me\/|api\.whatsapp|chat\.whatsapp|pix|notion-static|secure\.notion|amazonaws\.com/i;
+export function fotoDaPagina(pg) {
+  for (const o of [pg?.icon, pg?.cover]) if (o?.type === 'external' && URL_OK.test(o.external?.url || '') && !LINK_PROIBIDO.test(o.external.url)) return o.external.url;
+  return null;
+}
+const TITULO_MATERIAL = /material|divulga|press|foto|release|kit|m[íi]dia|epk|imagens/i;
+const rich = (b) => b?.[b.type]?.rich_text || b?.[b.type]?.caption || [];
+const nivel = (b) => (/^heading_(\d)$/.exec(b.type) || [])[1];
+/** Blocos do corpo da página -> { links: [{t, u}], arq: n } da seção de material (ou de links que se anunciam como material). */
+export function materialDosBlocos(blocos) {
+  const links = [], vistos = new Set(); let arq = 0, dentro = 0;
+  const add = (t, u) => {
+    u = String(u || '').trim(); if (!URL_OK.test(u) || LINK_PROIBIDO.test(u) || vistos.has(u) || links.length >= 8) return;
+    t = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (SENSIVEL.test(t)) t = '';
+    vistos.add(u); links.push({ t: t || u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50), u });
+  };
+  for (const b of blocos || []) {
+    const nv = nivel(b), txt = rich(b).map((x) => x.plain_text).join('');
+    if (nv) { dentro = TITULO_MATERIAL.test(txt) ? Number(nv) : dentro && Number(nv) <= dentro ? 0 : dentro; if (dentro) continue; }
+    if (b.type === 'divider' && dentro) { dentro = 0; continue; }
+    const rt = rich(b), linksDoBloco = rt.filter((x) => x.href);
+    if (dentro) {
+      for (const x of linksDoBloco) add(x.plain_text === x.href ? txt.replace(x.plain_text, '').replace(/[:\-–]\s*$/, '') || x.plain_text : x.plain_text, x.href);
+      if (['bookmark', 'embed', 'link_preview'].includes(b.type)) add(txt || b[b.type]?.url, b[b.type]?.url);
+      if (['image', 'file', 'pdf', 'video'].includes(b.type)) { const o = b[b.type]; if (o?.type === 'external') add(txt || 'Arquivo', o.external?.url); else arq++; }
+    } else for (const x of linksDoBloco) if (TITULO_MATERIAL.test(x.plain_text) || (TITULO_MATERIAL.test(txt) && /drive\.google|dropbox|wetransfer|onedrive|photos\.app|flickr/i.test(x.href))) add(x.plain_text, x.href);
+  }
+  return { links, arq };
+}
+/** Lê o corpo das páginas (só leitura; alguns artistas por vez) e põe mat/matArq nos registros. Devolve quantos têm material. */
+export async function anexarMateriais(token, regs, porVez = 3) {
+  const fila = [...regs]; let com = 0;
+  const um = async () => {
+    for (let r; (r = fila.shift());) {
+      try {
+        const blocos = [];
+        let cursor;
+        do {
+          const res = await notion(token, 'GET', `blocks/${r.id}/children?page_size=100${cursor ? `&start_cursor=${cursor}` : ''}`);
+          blocos.push(...res.results); cursor = res.has_more ? res.next_cursor : undefined;
+        } while (cursor && blocos.length < 300);
+        const { links, arq } = materialDosBlocos(blocos);
+        if (links.length) r.mat = links;
+        if (arq) r.matArq = arq;
+        if (links.length || arq) com++;
+      } catch (e) { if (e.status !== 404 && e.status !== 403) throw e; }
+    }
+  };
+  await Promise.all(Array.from({ length: porVez }, um));
+  return com;
 }
 export const casasDaApi = (token) => lerBase(token, CASAS_DS, 'casas');
 export const artistasDaApi = (token) => lerBase(token, ARTISTAS_DS, 'artistas');

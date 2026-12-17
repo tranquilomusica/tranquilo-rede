@@ -4444,3 +4444,74 @@ end $$;
 -- representante legal. Então na maioria das vezes, é o empresário que assina." Padrão: o empresário assina pelos
 -- artistas dele (o artista com login próprio continua podendo assinar). Para voltar à regra antiga, a adm grava valor = 'artista'.
 insert into config_interna (nome, valor) values ('empresario_assina', 'todos') on conflict (nome) do nothing;
+
+-- ============================================================================================================
+-- v45 (17/12/2026, Isa): reembolsos da turnê (alimentação, Uber...). "Os artistas estão me enviando pelo WhatsApp os
+-- reembolsos e eu encaminho pro Gui. Horrível fazer assim. Um espaço pra upload no novo portal deve resolver."
+-- O artista (ou o empresário por ele) lança: dia, tipo, valor, show e o comprovante (arquivo na pasta privada "materiais",
+-- em <conta>/reembolso/...). Agenda e Operações veem tudo; Operações (Gui) e a administração aprovam, recusam (com motivo)
+-- e marcam como pago. Enviado ainda não aprovado pode ser apagado por quem enviou. Idempotente.
+-- ============================================================================================================
+create table if not exists reembolsos (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references perfis (id) on delete cascade,
+  enviado_por uuid default auth.uid(),
+  dia date not null,
+  tipo text not null check (tipo in ('alimentacao', 'transporte', 'hospedagem', 'outro')),
+  valor numeric(10, 2) not null check (valor > 0 and valor < 100000),
+  evento text check (evento is null or length(evento) <= 200),
+  descricao text check (descricao is null or length(descricao) <= 500),
+  arquivo text check (arquivo is null or length(arquivo) <= 400),
+  status text not null default 'enviado' check (status in ('enviado', 'aprovado', 'recusado', 'pago')),
+  motivo text check (motivo is null or length(motivo) <= 500),
+  decidido_por uuid,
+  decidido_em timestamptz,
+  pago_em timestamptz,
+  criado_em timestamptz not null default now()
+);
+create index if not exists reembolsos_user_idx on reembolsos (user_id, criado_em desc);
+create index if not exists reembolsos_status_idx on reembolsos (status, criado_em desc);
+
+-- Quem decide só mexe na decisão; quem envia não aprova o próprio pedido; o carimbo é do banco.
+create or replace function reembolso_carimbo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.enviado_por := auth.uid(); new.status := 'enviado'; new.motivo := null;
+    new.decidido_por := null; new.decidido_em := null; new.pago_em := null; new.criado_em := now();
+    if new.dia > current_date + 1 then raise exception 'O dia do gasto não pode ser no futuro.'; end if;
+    if new.arquivo is not null and split_part(new.arquivo, '/', 1) <> new.user_id::text then raise exception 'Comprovante fora da pasta da conta.'; end if;
+    return new;
+  end if;
+  if new.user_id <> old.user_id or new.enviado_por is distinct from old.enviado_por or new.criado_em <> old.criado_em
+     or new.dia <> old.dia or new.tipo <> old.tipo or new.valor <> old.valor or new.arquivo is distinct from old.arquivo
+     or new.evento is distinct from old.evento or new.descricao is distinct from old.descricao then
+    raise exception 'Só a decisão do reembolso muda. Para corrigir valor ou comprovante, peça para a pessoa apagar e enviar de novo.';
+  end if;
+  if auth.uid() is not null and auth.uid() = old.user_id then raise exception 'Quem pediu não decide o próprio reembolso.'; end if;
+  if new.status = 'recusado' and coalesce(trim(new.motivo), '') = '' then raise exception 'Escreva o motivo da recusa: a pessoa vê.'; end if;
+  if new.status = 'pago' and old.status not in ('aprovado', 'pago') then raise exception 'Aprove antes de marcar como pago.'; end if;
+  if new.status is distinct from old.status then
+    new.decidido_por := auth.uid(); new.decidido_em := now();
+    new.pago_em := case when new.status = 'pago' then now() else null end;
+    if new.status <> 'recusado' then new.motivo := null; end if;
+  end if;
+  return new;
+end $$;
+revoke all on function reembolso_carimbo() from public, anon, authenticated;
+drop trigger if exists trg_reembolso_carimbo on reembolsos;
+create trigger trg_reembolso_carimbo before insert or update on reembolsos for each row execute function reembolso_carimbo();
+drop trigger if exists trg_auditoria on reembolsos;
+create trigger trg_auditoria after insert or update or delete on reembolsos for each row execute function registrar_auditoria();
+
+alter table reembolsos enable row level security;
+drop policy if exists reemb_ler on reembolsos;
+create policy reemb_ler on reembolsos for select using (represento(user_id) or area_ok('operacoes') or area_ok('agenda'));
+drop policy if exists reemb_criar on reembolsos;
+create policy reemb_criar on reembolsos for insert with check (represento_artista(user_id));
+drop policy if exists reemb_decidir on reembolsos;
+create policy reemb_decidir on reembolsos for update using (area_ok('operacoes')) with check (area_ok('operacoes'));
+drop policy if exists reemb_apagar on reembolsos;
+create policy reemb_apagar on reembolsos for delete using (represento(user_id) and status = 'enviado');
+revoke all on reembolsos from anon;
+grant select, insert, update, delete on reembolsos to authenticated;

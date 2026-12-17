@@ -532,6 +532,30 @@ const TQConta = (() => {
         (db.arqs ||= []).push({ user_id: quem(), evento_id: eventoId, nome, caminho: `${quem()}/${eventoId}/${nome}`, em: agora() }); gravar();
       },
       async linkArquivo() { return null; },
+      // Reembolsos da turnê (v45, pedido da Isa): mesmas regras do banco.
+      async reembolsos() {
+        const p = eu(), ve = ["equipe", "adm"].includes(p?.tipo) && (p.tipo === "adm" || !p.areas?.length || p.areas.some((a) => ["operacoes", "agenda"].includes(a)));
+        return (db.reemb || []).filter((x) => ve || x.user_id === quem()).map((x) => ({ ...x, nome: db.usuarios[x.user_id]?.perfil.vinculo_nome || db.usuarios[x.user_id]?.perfil.nome || "" })).sort((a, b) => b.criado_em.localeCompare(a.criado_em));
+      },
+      async enviarReembolso(d, arquivo) {
+        if (eu()?.tipo !== "artista") throw new Error("Só a conta do artista (ou o empresário por ele) envia reembolso.");
+        const valor = Number(d.valor); if (!(valor > 0 && valor < 100000)) throw new Error("Valor inválido.");
+        if (!["alimentacao", "transporte", "hospedagem", "outro"].includes(d.tipo)) throw new Error("Escolha o tipo do gasto.");
+        if (!d.dia || d.dia > new Date(Date.now() + 864e5).toISOString().slice(0, 10)) throw new Error("O dia do gasto não pode ser no futuro.");
+        const nome = arquivo ? `${Date.now()}-${String(arquivo.name || "comprovante").replace(/[^\w.-]+/g, "_").slice(-80)}` : null;
+        (db.reemb ||= []).push({ id: id(), user_id: quem(), enviado_por: db.sessao, dia: d.dia, tipo: d.tipo, valor, evento: d.evento || null, descricao: d.descricao || null, arquivo: nome ? `${quem()}/reembolso/${nome}` : null, status: "enviado", motivo: null, decidido_por: null, decidido_em: null, pago_em: null, criado_em: agora() }); gravar();
+      },
+      async decidirReembolso(rid, status, motivo) {
+        exigeEquipe(); const p = eu(); if (p.tipo !== "adm" && p.areas?.length && !p.areas.includes("operacoes")) throw new Error("Quem decide o reembolso é a Operações (ou a administração).");
+        const x = (db.reemb || []).find((y) => y.id === rid); if (!x) throw new Error("Reembolso não encontrado.");
+        if (status === "recusado" && !String(motivo || "").trim()) throw new Error("Escreva o motivo da recusa: a pessoa vê.");
+        if (status === "pago" && !["aprovado", "pago"].includes(x.status)) throw new Error("Aprove antes de marcar como pago.");
+        Object.assign(x, { status, motivo: status === "recusado" ? String(motivo).trim() : null, decidido_por: db.sessao, decidido_em: agora(), pago_em: status === "pago" ? agora() : null }); gravar();
+      },
+      async apagarReembolso(rid) {
+        const x = (db.reemb || []).find((y) => y.id === rid); if (!x || x.user_id !== quem() || x.status !== "enviado") throw new Error("Só dá para apagar o que ainda não foi decidido.");
+        db.reemb = db.reemb.filter((y) => y !== x); gravar();
+      },
       async arquivosTodos() { exigeEquipe(); return [...(db.arqs || [])].sort((a, b) => b.em.localeCompare(a.em)); },
       // Conferir o contrato assinado enviado (mesmas regras do banco, schema v28).
       async conferirContrato(cid, aceitar, motivo) {
@@ -833,6 +857,35 @@ const TQConta = (() => {
         if (error) throw new Error(/mime|type/i.test(error.message) ? "Tipo de arquivo não aceito. Use PDF, imagem (JPG/PNG), Word, ZIP ou MP3." : traduz(error.message));
       },
       async linkArquivo(caminho) { const { data } = await sb.storage.from("materiais").createSignedUrl(caminho, 3600); return data?.signedUrl || null; },
+      // Reembolsos da turnê (v45): comprovante na pasta privada <conta>/reembolso/; o banco confere quem vê e quem decide.
+      async reembolsos() {
+        const L = ok(await sb.from("reembolsos").select("*").order("criado_em", { ascending: false }).limit(500));
+        const ids = [...new Set(L.map((x) => x.user_id))];
+        const ps = ids.length ? await sb.from("perfis").select("id,nome,vinculo_nome").in("id", ids) : { data: [] };
+        const nm = Object.fromEntries((ps.data || []).map((x) => [x.id, x.vinculo_nome || x.nome || ""]));
+        return L.map((x) => ({ ...x, nome: nm[x.user_id] || "" }));
+      },
+      async enviarReembolso(d, arquivo) {
+        const u = await uid(); let caminho = null;
+        if (arquivo) {
+          if (arquivo.size > 25 * 1024 * 1024) throw new Error("Arquivo maior que 25 MB. Mande uma foto ou um PDF menor.");
+          const limpo = arquivo.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_").slice(-80);
+          caminho = `${u}/reembolso/${Date.now()}-${limpo}`;
+          const { error } = await sb.storage.from("materiais").upload(caminho, arquivo, { upsert: false });
+          if (error) throw new Error(/mime|type/i.test(error.message) ? "Tipo de arquivo não aceito. Use foto (JPG, PNG, HEIC) ou PDF." : traduz(error.message));
+        }
+        const r = await sb.from("reembolsos").insert({ user_id: u, dia: d.dia, tipo: d.tipo, valor: Number(d.valor), evento: d.evento || null, descricao: d.descricao || null, arquivo: caminho });
+        if (r.error) { if (caminho) await sb.storage.from("materiais").remove([caminho]).catch(() => {}); ok(r); }
+      },
+      async decidirReembolso(rid, status, motivo) {
+        const [x] = ok(await sb.from("reembolsos").update({ status, motivo: status === "recusado" ? String(motivo || "").trim() || null : null }).eq("id", rid).select("id"));
+        if (!x) throw new Error("Sem permissão: quem decide o reembolso é a Operações (ou a administração).");
+      },
+      async apagarReembolso(rid) {
+        const [x] = ok(await sb.from("reembolsos").delete().eq("id", rid).select("arquivo"));
+        if (!x) throw new Error("Só dá para apagar o que ainda não foi decidido.");
+        if (x.arquivo) await sb.storage.from("materiais").remove([x.arquivo]).catch(() => {});
+      },
       async arquivosTodos() {
         const st = sb.storage.from("materiais"), out = [];
         const { data: contas } = await st.list("", { limit: 500 });
@@ -1166,7 +1219,7 @@ const TQConta = (() => {
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
     g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
-    g_contratos: ["Contratos", [["documentos", "Contratos e documentos"]]],
+    g_contratos: ["Contratos", [["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"]]],
     g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["links_canal", "Links por canal"], ["demanda", "Demanda"]]],
     g_adm: ["Administração", [["estrategia", "O que está dando certo"], ["rodada_design", "Rodada de design"], ["plano_dezembro", "Plano de dezembro"], ["pessoas", "Pessoas"], ["prontidao", "Prontidão"], ["relatos", "Relatos"], ["piloto", "Casas a convidar"], ["desempenho", "Desempenho da equipe"], ["historico", "Histórico de alterações"], ["acessos", "Acessos"]]],
   };
@@ -1222,10 +1275,10 @@ const TQConta = (() => {
     if (S.emp && !S.emp.alvo) return [["emp_artistas", "Seus artistas"], ["duvidas", "Dúvidas"], ["conta", "Conta"]];
     // Dúvidas frequentes valem para quem tem conta mesmo sem código vinculado (o pacote já traz a aba).
     const duv = doPac.some(([k]) => k === "duvidas") ? [] : [["duvidas", "Dúvidas frequentes"]];
-    if (t === "artista") { const l = [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]]; return S.emp ? [l[0], ["emp_artistas", "Seus artistas"], ...l.slice(1)] : l; }
+    if (t === "artista") { const l = [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["reembolsos", "Reembolsos"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]]; return S.emp ? [l[0], ["emp_artistas", "Seus artistas"], ...l.slice(1)] : l; }
     // Portal da casa (alinhamento com o Gui, 11/2026): só quatro áreas no menu. As telas de antes viram partes delas.
     if (t === "casa") return [...AREAS_CASA.filter(([a]) => subsDaArea(a).length), ["duvidas", "Dúvidas"], ["conta", "Conta"]];
-    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
+    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"], ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
     if (t === "adm") base.push(["pessoas", "Pessoas"], ["historico", "Histórico de alterações"]);
     // Equipe com área (Gui, Isa, Bruno): menu enxuto, só o que cada área usa no dia a dia, começando por "Hoje".
     if (menuAgrupado()) {
@@ -1236,7 +1289,7 @@ const TQConta = (() => {
       const convida = S.conta.perfil.tipo === "adm" || !(S.conta.perfil.areas || []).length || (S.conta.perfil.areas || []).some((a) => ["agenda", "operacoes"].includes(a));
       return [...gruposEquipe(), ...(convida ? [["convites", "Convidar"]] : []), ...REFERENCIA.filter(([k]) => k !== "duvidas"), ["conta", "Conta"]];
     }
-    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], campanhas: ["marketing"], links_canal: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
+    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], reembolsos_eq: ["agenda", "operacoes"], campanhas: ["marketing"], links_canal: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
     const visivel = base.filter(([k]) => (!precisa[k] || precisa[k].some(temArea)) && (!soAdm.has(k) || !comAreas()));
     return [...visivel, ...doPac.filter(([k]) => !visivel.some(([x]) => x === k)), ["conta", "Conta"]];
   }
@@ -2738,7 +2791,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       if (S.hist === undefined) { S.hist = null; api.historico().then((h) => { S.hist = h; render(); }).catch((e) => { S.hist = { erro: traduz(e.message || "") }; render(); }); }
       if (!S.hist) return carregando("o histórico");
       if (S.hist.erro) return `<div class="tag">Histórico</div><h1>Histórico de alterações</h1><div class="alert warn"><b>O histórico ainda não está no banco</b>${esc(S.hist.erro)}</div>`;
-      const NOMES = { cadastros_casas: "Ficha da casa", inscricoes_artistas: "Inscrição de artista", perfis: "Conta", equipe_casa: "Equipe da casa", disponibilidade_casa: "Disponibilidade", convites: "Convite", solicitacoes_ficha: "Pedido de atualização", materiais: "Material", campanhas: "Campanha", campanha_itens: "Campanha (dia)", checklist: "Passo a passo", registros_noite: "Registro da noite", contratos: "Contrato", documentos: "Documento", trilhas: "Treinamento", trilha_marcos: "Treinamento (etapa)", notas_internas: "Nota interna" };
+      const NOMES = { cadastros_casas: "Ficha da casa", inscricoes_artistas: "Inscrição de artista", perfis: "Conta", equipe_casa: "Equipe da casa", disponibilidade_casa: "Disponibilidade", convites: "Convite", solicitacoes_ficha: "Pedido de atualização", materiais: "Material", campanhas: "Campanha", campanha_itens: "Campanha (dia)", checklist: "Passo a passo", registros_noite: "Registro da noite", contratos: "Contrato", documentos: "Documento", trilhas: "Treinamento", trilha_marcos: "Treinamento (etapa)", notas_internas: "Nota interna", reembolsos: "Reembolso" };
       const f = S.histFiltro || "", lista = S.hist.filter((h) => !f || (NOMES[h.tabela] || h.tabela) === f);
       const val = (v) => v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v);
       const campos = (h) => { const ks = Object.keys(h.depois || h.antes || {}).filter((k) => !["id", "atualizado_em", "criado_em", "pendencias"].includes(k)).slice(0, 12);
@@ -3064,6 +3117,8 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     candidatas() { return telaCandidatas(); },
     candidatos_art() { return telaCandArtistas(); },
     links_canal() { return telaLinksCanal(); },
+    reembolsos() { return telaReembolsos(false); },
+    reembolsos_eq() { return telaReembolsos(true); },
     evolucao() { return telaEvolucao(); },
     acompanhamento() {
       const E = S.eq; if (!E) { carregarEquipe(); return carregando("o acompanhamento"); }
@@ -4912,6 +4967,52 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
   const ORDEM_ST_ART = { nova: 0, chamar: 1, talvez: 2, convidada: 3, nao_agora: 4 };
   const NOME_ST_ART = { nova: "Nova", chamar: "Chamar", talvez: "Talvez", convidada: "Convidada", nao_agora: "Não agora" };
   function carregarCandArt() { if (S.candArt !== undefined) return; S.candArt = null; api.candArtistas().then((r) => { S.candArt = r || []; render(); }).catch((e) => { S.candArt = { erro: traduz(e.message || "") }; render(); }); }
+  // Reembolsos da turnê (Isa, 17/12/2026): "os artistas estão me enviando pelo WhatsApp os reembolsos (alimentação e Uber)
+  // e eu encaminho pro Gui. Horrível fazer assim." O artista (ou o empresário) lança com o comprovante; Agenda e Operações
+  // veem tudo num lugar só; a Operações (Gui) aprova, recusa com motivo e marca como pago. O banco confere tudo (v45).
+  const TIPO_REEMB = { alimentacao: "Alimentação", transporte: "Transporte (Uber, táxi)", hospedagem: "Hospedagem", outro: "Outro" };
+  const ST_REEMB = { enviado: ["Aguardando a Operações", "b-warn"], aprovado: ["Aprovado · a pagar", "b-good"], recusado: ["Recusado", "b-crit"], pago: ["Pago", "b-good"] };
+  const reais = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  function carregarReemb() { if (S.reemb !== undefined) return; S.reemb = null; api.reembolsos().then((r) => { S.reemb = r || []; render(); }).catch((e) => { S.reemb = { erro: traduz(e.message || "") }; render(); }); }
+  function telaReembolsos(equipe) {
+    const tag = `<div class="tag">${equipe ? "Contratos e pagamentos" : "Turnê"}</div>`;
+    if (S.reemb === undefined || S.reemb === null) { carregarReemb(); return tag + "<h1>Reembolsos</h1>" + carregando("os reembolsos"); }
+    if (S.reemb.erro) return /reembolsos|relation|schema cache/i.test(S.reemb.erro) ? faltaSchema("Reembolsos") : tag + `<h1>Reembolsos</h1><div class="alert warn">${esc(S.reemb.erro)}</div>`;
+    const L = S.reemb, decide = equipe && temArea("operacoes");
+    const linha = (x) => { const [st, cl] = ST_REEMB[x.status] || [x.status, ""]; return `<div class="card" data-reemb="${esc(x.id)}" style="margin:0">
+      <div class="row" style="align-items:flex-start"><span><b>${reais(x.valor)}</b> · ${esc(TIPO_REEMB[x.tipo] || x.tipo)}${equipe ? ` · <b>${esc(x.nome || "artista")}</b>` : ""}
+        <div class="muted" style="font-size:13px;margin-top:2px">${dt(String(x.dia).slice(0, 10))}${x.evento ? ` · ${esc(x.evento)}` : ""}${x.descricao ? ` · ${esc(x.descricao)}` : ""}</div>
+        ${x.status === "recusado" && x.motivo ? `<div style="font-size:13px;margin-top:4px">Motivo: ${esc(x.motivo)}</div>` : ""}</span>
+      <span class="badge ${cl}">${st}</span></div>
+      <div class="barra-acoes" style="margin-top:8px">${x.arquivo ? `<a href="#" class="btn sm" data-arquivo="${esc(x.arquivo)}">Ver comprovante</a>` : '<span class="muted" style="font-size:13px">sem comprovante</span>'}
+        ${decide && x.status === "enviado" ? `<button class="btn sm pri" data-reemb-decidir="aprovado">Aprovar</button><button class="btn sm" data-reemb-recusar>Recusar…</button>` : ""}
+        ${decide && x.status === "aprovado" ? `<button class="btn sm pri" data-reemb-decidir="pago">Marcar como pago</button>` : ""}
+        ${!equipe && x.status === "enviado" ? `<button class="btn sm" data-reemb-apagar>Apagar</button>` : ""}</div>
+      ${decide && x.status === "enviado" ? `<div data-reemb-motivo hidden style="margin-top:8px"><label class="fcampo"><b>Motivo da recusa (a pessoa vê)</b><input data-reemb-motivo-txt maxlength="500" placeholder="Ex.: a nota não está legível, mande de novo"></label><button class="btn sm" data-reemb-decidir="recusado">Confirmar recusa</button></div>` : ""}
+      <div class="err" role="status" aria-live="polite"></div></div>`; };
+    const soma = (st) => L.filter((x) => x.status === st).reduce((t, x) => t + Number(x.valor || 0), 0);
+    const resumo = `<div class="stats">${[["enviado", "aguardando"], ["aprovado", "aprovados, a pagar"], ["pago", "pagos"]].map(([st, rot]) => kpi(reais(soma(st)), `${L.filter((x) => x.status === st).length} ${rot}`)).join("")}</div>`;
+    if (equipe) {
+      const f = (S.reembF ||= "abertos"), vis = L.filter((x) => f === "todos" || (f === "abertos" ? ["enviado", "aprovado"].includes(x.status) : x.status === f));
+      return tag + `<h1>Reembolsos da turnê</h1>
+      <p class="sub">O que os artistas gastaram na turnê (alimentação, Uber, hospedagem), com o comprovante. Chega aqui em vez do WhatsApp. ${decide ? "Você aprova, recusa (com motivo, que o artista vê) e marca como pago." : "Quem aprova e paga é a Operações; aqui você acompanha."}</p>${resumo}
+      <div class="filters"><select id="reembF" aria-label="Filtrar reembolsos">${[["abertos", "Aguardando e a pagar"], ["enviado", "Aguardando"], ["aprovado", "Aprovados a pagar"], ["pago", "Pagos"], ["recusado", "Recusados"], ["todos", "Todos"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="list">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertos" ? "Nenhum reembolso aguardando. Quando um artista enviar, aparece aqui." : "Nenhum reembolso com este filtro.")}</div>
+      <p class="muted" style="font-size:12px;margin-top:10px">A chave Pix do artista fica na ficha dele (só Agenda e administração veem os dados bancários). Tudo fica no Histórico de alterações.</p>`;
+    }
+    const hoje = new Date().toISOString().slice(0, 10);
+    return tag + `<h1>Reembolsos da turnê</h1>
+    <p class="sub">Gastou com alimentação, Uber ou hospedagem na turnê? Lance aqui com a foto da nota ou o print do app. Não precisa mandar no WhatsApp: a equipe do Tranquilo recebe na hora e você acompanha até o pagamento.</p>
+    <div class="card"><h3 style="margin-top:0">Novo reembolso</h3>
+      <div class="fgrid"><label class="fcampo"><b>Dia do gasto</b><input type="date" id="rbDia" max="${hoje}" value="${hoje}"></label>
+      <label class="fcampo"><b>Tipo</b><select id="rbTipo"><option value="">Escolha</option>${Object.entries(TIPO_REEMB).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
+      <label class="fcampo"><b>Valor (R$)</b><input id="rbValor" inputmode="decimal" placeholder="Ex.: 42,50"></label>
+      <label class="fcampo"><b>Show (cidade e data)</b><input id="rbEvento" maxlength="200" placeholder="Ex.: Recife, 10/12"></label></div>
+      <label class="fcampo"><b>O que foi (opcional)</b><input id="rbDesc" maxlength="500" placeholder="Ex.: Uber do hotel até a casa"></label>
+      <label class="fcampo"><b>Comprovante (foto ou PDF)</b><input type="file" id="rbArq" accept="image/*,application/pdf"></label>
+      <div class="barra-acoes"><button class="btn pri" data-reemb-enviar>Enviar para a equipe</button></div><div class="err" id="rbErr" role="status" aria-live="polite"></div></div>
+    <h3>Seus reembolsos</h3>${L.length ? resumo : ""}<div class="list">${L.map(linha).join("") || vazio("Nenhum reembolso ainda", "Quando você enviar, ele aparece aqui com a situação: aguardando, aprovado, pago ou recusado (com o motivo).")}</div>`;
+  }
   // Gerador de links por canal (Marina, 16/12/2026): um padrão só de origem (UTM) para todo link de divulgação,
   // para a conversão por canal ser comparável. Tudo no navegador: nada é gravado.
   const PADRAO_CANAIS = [
@@ -6440,6 +6541,30 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     // ---------- primeiro acesso, convites e avisos ----------
     if (t.closest("[data-mudar-senha]")) { pedirSenha(true); return; }
+    // Reembolsos da turnê (v45).
+    if (t.closest("[data-reemb-enviar]")) {
+      const el = t.closest("[data-reemb-enviar]"), err = $("#rbErr"), dia = $("#rbDia"), tipo = $("#rbTipo"), val = $("#rbValor"), arq = $("#rbArq");
+      const valor = Number(String(val.value).replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+      const falta = [!dia.value && dia, !tipo.value && tipo, !(valor > 0 && valor < 100000) && val, !arq.files?.[0] && arq].filter(Boolean);
+      if (falta.length) { marcar(falta); diz(err, "Preencha " + [!dia.value && "o dia", !tipo.value && "o tipo", !(valor > 0 && valor < 100000) && "o valor (ex.: 42,50)", !arq.files?.[0] && "o comprovante (foto da nota ou print do app)"].filter(Boolean).join(", ") + "."); return; }
+      await acao(el, async () => { await api.enviarReembolso({ dia: dia.value, tipo: tipo.value, valor, evento: $("#rbEvento").value.trim(), descricao: $("#rbDesc").value.trim() }, arq.files[0]); S.reemb = await api.reembolsos().catch(() => undefined); render(); },
+        { espera: "Enviando…", ok: "Enviado: a equipe do Tranquilo já vê o seu reembolso.", st: "#rbErr" });
+      return;
+    }
+    const rbDec = t.closest("[data-reemb-decidir]"); if (rbDec) {
+      const card = rbDec.closest("[data-reemb]"), st = rbDec.dataset.reembDecidir, motivo = card.querySelector("[data-reemb-motivo-txt]")?.value || "";
+      if (st === "recusado" && !motivo.trim()) { const m = card.querySelector("[data-reemb-motivo-txt]"); marcar(m); diz(card.querySelector(".err"), "Escreva o motivo: o artista vê."); return; }
+      await acao(rbDec, async () => { await api.decidirReembolso(card.dataset.reemb, st, motivo); S.reemb = await api.reembolsos(); render(); },
+        { espera: "Salvando…", ok: { aprovado: "Aprovado. Falta pagar.", pago: "Marcado como pago.", recusado: "Recusado. O artista vê o motivo." }[st], st: card.querySelector(".err") });
+      return;
+    }
+    const rbRec = t.closest("[data-reemb-recusar]"); if (rbRec) { const box = rbRec.closest("[data-reemb]").querySelector("[data-reemb-motivo]"); box.hidden = false; box.querySelector("input").focus(); return; }
+    const rbApa = t.closest("[data-reemb-apagar]"); if (rbApa) {
+      if (!confirmaAqui(rbApa, "Apagar este reembolso?", "Ele sai da lista da equipe. Se precisar, envie de novo.", "Sim, apagar")) return;
+      const card = rbApa.closest("[data-reemb]");
+      await acao(rbApa, async () => { await api.apagarReembolso(card.dataset.reemb); S.reemb = await api.reembolsos(); render(); }, { espera: "Apagando…", ok: "Apagado.", st: card.querySelector(".err") });
+      return;
+    }
     if (t.closest("[data-gerar-link]")) {
       S.glDestino = $("#glDestino").value.trim(); S.glCanal = $("#glCanal").value; S.glCampanha = $("#glCampanha").value; S.glConteudo = $("#glConteudo").value;
       const l = linkComOrigem(S.glDestino, +S.glCanal, S.glCampanha, S.glConteudo), out = $("#glSaida");
@@ -6575,6 +6700,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.matches?.("[data-dp-todas]")) { S.dpVerTodas = ev.target.checked; render(); return; }
     if (ev.target.matches?.("[data-gf]")) { (S.gf ||= {})[ev.target.dataset.gf] = ev.target.value; render(); return; }
     if (ev.target.matches?.("[data-hist-f]")) { S.histF = ev.target.value; render(); $("[data-hist-f]")?.focus(); return; }
+    if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
     if (ev.target.id === "excDia") {
       const alvo = S.excAberto, dia = ev.target.value, c = alvo && contextoDisp(alvo); if (!c) return;
       const livre = dia && livreNo(situacaoDia(c.linhas.find((x) => x.dia === dia), c.sem, dia));
