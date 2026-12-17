@@ -146,3 +146,11 @@ ok(hp.includes('faltam 6 dias') && hp.includes('de 150 (6%)') && hp.includes('se
 ok(hp.includes('Leitura de 4 dias atrás'), 'preocupação: avisa leitura velha');
 const hp2 = F.telaPreocupacao({ hoje: '2026-12-07', preocupacao: { leitura: '2026-12-07', anterior: '2026-12-03', fonte: 't', shows: [{ show: 'A', d: '2026-12-10', casa: 'X', venda: 20, antes: 20, cliques: 1, porque: '' }, { show: 'B', d: '2026-12-11', casa: 'X', venda: 38, antes: 17, cliques: 1, porque: '' }] }, eventos: [] });
 ok(hp2.includes('parado desde 03/12') && hp2.includes('+21 desde 03/12') && !hp2.includes('dias atrás'), 'preocupação: mostra a evolução desde a leitura anterior');
+// Cada etapa abre a lista das datas dela (Marina, 17/12/2026: "quais os confirmados").
+const htE = F.tela({ hoje: '2026-12-17', geradoEm: '2026-12-17T15:00:00Z', fonte: 't', funil: [
+  { id: 'c1', d: '2027-01-12', s: 'Vendas abertas', c: 'Florianópolis', h: 'Casa A', a: ['Marcelo Tofani'] },
+  { id: 'c2', d: '2027-01-13', s: 'Vendas abertas', c: 'Porto Alegre', h: 'Casa B', a: ['FBC'] },
+  { id: 'x1', d: '2027-01-10', s: 'Cancelado', c: 'Brasília' }] }, { metas: { '2027-01': 30 } });
+ok(/data-funil-etapa="2027-01\|confirmado"[^]*?12\/01 · Florianópolis · Casa A · Marcelo Tofani[^]*?13\/01 · Porto Alegre/.test(htE) && /data-ev="c1"/.test(htE), 'etapa "Confirmado" abre as datas dela, clicáveis');
+ok(/title="12\/01 · Florianópolis · Casa A · Marcelo Tofani\n13\/01/.test(htE), 'passar o mouse na etapa mostra as datas');
+ok(/data-funil-etapa="2027-01\|cancelado"[^]*?10\/01 · Brasília · sem casa/.test(htE), 'cancelados também listados');

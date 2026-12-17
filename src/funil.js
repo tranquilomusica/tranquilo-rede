@@ -106,7 +106,13 @@
     const [cor, txt] = SINAL[r.sinal], meta = r.meta;
     const larg = (v) => (meta ? Math.min(100, (v / meta) * 100) : 0);
     const prazoTxt = r.diasPrazo > 0 ? `oferta fechada até ${ddmm(r.prazo)} · faltam ${r.diasPrazo} dias` : r.diasPrazo === 0 ? `oferta fechada até hoje (${ddmm(r.prazo)})` : `prazo da oferta (${ddmm(r.prazo)}) já passou`;
-    const etapas = ETAPAS.filter(([k]) => r.n[k]).map(([k, t, c]) => `<span class="badge ${c}" title="${esc(t)}">${esc(t)} · ${r.n[k]}</span>`).join(" ");
+    // Cada etapa abre a lista das datas dela (pedido da Marina, 17/12/2026: "ver quais os confirmados"); passar o mouse mostra a lista.
+    const linhaData = (e) => `${ddmm(e.d)} · ${e.c || ""} · ${e.h || "sem casa"}${e.a?.length ? ` · ${e.a.join(", ")}` : ""}`;
+    const etapas = ETAPAS.filter(([k]) => r.n[k]).map(([k, t, c]) => {
+      const es = r.linhas.filter((e) => e.etapa === k).sort((x, y) => x.d.localeCompare(y.d));
+      return `<details class="funil-et" data-funil-etapa="${esc(r.mes)}|${k}"><summary title="${esc(es.map(linhaData).join("\n"))}"><span class="badge ${c}">${esc(t)} · ${r.n[k]}</span></summary>
+        <div class="list">${es.map((e) => `<div class="row" data-ev="${esc(e.id)}" tabindex="0" role="button" style="font-size:14px;cursor:pointer"><span>${esc(linhaData(e))}</span></div>`).join("")}</div></details>`;
+    }).join("");
     return `<div class="card funil-mes"><div class="row"><b>${esc(maiuscula(r.nome))}</b><span class="badge ${cor}">${txt}</span></div>
       <div class="funil-num"><span class="v">${r.garantidos}</span><span class="muted"> garantidos${meta != null ? ` de ${meta}` : ""} · projeção ${r.projecao}</span></div>
       ${meta != null ? `<div class="progress funil-barra" title="garantidos ${r.garantidos} · projeção ${r.projecao} · meta ${meta}"><i style="width:${larg(r.garantidos)}%"></i><i class="proj" style="width:${Math.max(0, larg(r.projecao) - larg(r.garantidos))}%"></i></div>` : ""}
