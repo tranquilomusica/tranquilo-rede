@@ -86,8 +86,8 @@ Regras:
     const faltou = CHECK.filter(([, , re]) => !re.test(t)).map(([, rot]) => rot);
     const tem = (re) => re.test(t);
     let etapa = "iniciado", motivo = "Leitura automática por regras (sem IA): confira a etapa.";
-    if (tem(/contrato assinad|assinou o contrato|assinamos/i)) { etapa = "contrato_assinado"; motivo = "A conversa fala em contrato assinado: confira."; }
-    else if (tem(/fechad|confirm(ad|o|amos)|bora fechar|t[aá] fechado/i) && tem(CHECK[1][2])) { etapa = "ganho_comercial"; motivo = "A conversa fala em confirmar datas: confira as condições."; }
+    if (tem(/\b(j[aá] )?(assinei|assinamos|assinou) o contrato|contrato (j[aá] )?(est[aá] |foi )assinado/i)) { etapa = "contrato_assinado"; motivo = "A conversa fala em contrato assinado: confira."; }
+    else if (tem(/\b(confirmo|confirmamos|pode confirmar|bora fechar|t[aá] fechado|fechamos)\b/i) && tem(CHECK[1][2])) { etapa = "ganho_comercial"; motivo = "A conversa fala em confirmar datas: confira as condições."; }
     else if (tem(/n[aã]o (vou|vamos|d[aá]|tenho interesse|faz sentido)|desist/i)) { etapa = "perdido"; motivo = "A conversa tem uma negativa: confira se é perda ou pausa."; }
     else if (tem(/(li|lemos|vi) o (modelo|documento)|quero seguir|vamos seguir|topo|topamos/i)) { etapa = "interessado"; motivo = "Parece interesse depois do modelo: confira se ele leu o documento."; }
     return { origem: "regras", artista: "", resumo: "", etapa, motivo, evidencia: "", proxima_acao: faltou.length ? "Mandar mensagem com o que faltou perguntar" : "Combinar o próximo passo por escrito",

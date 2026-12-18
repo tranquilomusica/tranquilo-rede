@@ -15,6 +15,8 @@ ok(n.etapa === 'iniciado' && n.proxima_data === '' && !/9999|@/.test(n.resumo), 
 ok(R.normalizar({ etapa: 'interessado', proxima_data: '2027-01-15' }).proxima_data === '2027-01-15', 'data válida passa');
 const rg = R.porRegras('Conversamos sobre o modelo econômico. Ele quer tocar em Recife e Salvador em março, cachê com divisão de bilheteria. Banda completa.');
 ok(rg.origem === 'regras' && rg.faltou_perguntar.includes('Próximo passo combinado com data') && !rg.faltou_perguntar.includes('Em quais cidades quer tocar'), 'sem IA: o checklist mostra só o que não apareceu na conversa');
+ok(R.porRegras('Pauta interna: as etapas do CRM são Não iniciados, Iniciados, Interessados, Ganho comercial e Contrato assinado. Janeiro tem 20 datas confirmadas.').etapa === 'iniciado', 'sem IA: citar o nome de uma etapa não move o artista para ela');
+ok(R.porRegras('Artista: já assinei o contrato e mandei de volta ontem, tudo certo para começar a turnê.').etapa === 'contrato_assinado', 'sem IA: contrato assinado só quando a pessoa diz que assinou');
 const f = R.funil([
   { artista: 'Maglore', status: 'aprovada', etapa_final: 'iniciado', dia: '2026-12-01' },
   { artista: 'maglore', status: 'aprovada', etapa_final: 'interessado', dia: '2026-12-10' },
