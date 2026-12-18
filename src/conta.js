@@ -1261,8 +1261,8 @@ const TQConta = (() => {
   // Fichas dos artistas (handoff, 01/12/2026): toda a equipe lê; CPF/RG/banco só a Agenda e a administração.
   const GRUPOS_DA_AREA = { agenda: ["g_datas", "g_artistas", "g_contratos"], operacoes: ["g_casas", "g_contratos", "g_artistas"], marketing: ["g_campanhas", "g_artistas"] };
   const menuAgrupado = () => ["equipe", "adm"].includes(S.conta?.perfil.tipo);
-  // Reuniões comerciais (v46): por enquanto só no homolog (e no modo demonstração), até a Isa validar com reuniões de verdade.
-  const reunioesLiberado = () => window.TQ_CONFIG?.ambiente === "homolog" || !CONFIGURADO;
+  // Reuniões comerciais (v46) e contrato com várias datas (v47): liberados na produção em 18/12/2026 (Marina: "a gente não usa homolog").
+  const reunioesLiberado = () => true;
   function gruposEquipe() {
     const p = S.conta?.perfil, tudo = p?.tipo === "adm" || !p?.areas?.length;
     const gs = tudo ? ["g_hoje", "g_datas", "g_artistas", "g_casas", "g_contratos", "g_campanhas", ...(p?.tipo === "adm" ? ["g_adm"] : [])]
@@ -5088,7 +5088,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     return `Oi${nome ? `, ${nome}` : ""}! Obrigada pela conversa. Para eu montar a sua proposta, me ajuda com:\n${f.map((t) => `• ${t}`).join("\n")}\nQualquer dúvida, me chama.`;
   }
   function telaReunioes() {
-    const tag = `<div class="tag">Artistas · CRM <span class="badge b-warn" style="margin-left:6px">teste no homolog</span></div>`;
+    const tag = `<div class="tag">Artistas · CRM</div>`;
     if (S.reun === undefined || S.reun === null) { carregarReun(); return tag + "<h1>Reuniões comerciais</h1>" + carregando("as reuniões"); }
     if (S.reun.erro) return /reunioes_comerciais|relation|schema cache/i.test(S.reun.erro) ? faltaSchema("Reuniões comerciais") : tag + `<h1>Reuniões comerciais</h1><div class="alert warn">${esc(S.reun.erro)}</div>`;
     const L = S.reun, R = R_(), aberta = L.find((x) => x.id === S.reunAberta);
