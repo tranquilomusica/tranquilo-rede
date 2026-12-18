@@ -32,9 +32,12 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       - name: Guardar resultado na branch rotina-reunioes
         if: always()
+        env:
+          # Só sim/não (nunca o valor): mostra na branch se a IA está lendo ou se cai nas regras.
+          TEM_IA: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
           mkdir -p /tmp/r && cd /tmp/r
-          printf 'resultado %s\nevento %s\nem %s\n' "${{ job.status }}" "$GITHUB_EVENT_NAME" "$(date -u +%FT%TZ)" > resultado.txt
+          printf 'resultado %s\nevento %s\nem %s\nchave da IA %s\n' "${{ job.status }}" "$GITHUB_EVENT_NAME" "$(date -u +%FT%TZ)" "$([ "$TEM_IA" = true ] && echo 'cadastrada' || echo 'NÃO cadastrada: lendo por regras')" > resultado.txt
           git init -q -b rotina-reunioes && git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado da leitura das reuniões"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" rotina-reunioes

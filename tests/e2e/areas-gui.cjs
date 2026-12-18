@@ -72,7 +72,17 @@ const linhas = require('fs').readFileSync(process.env.ACESSOS || '/tmp/tq-acesso
       } return null; })();
     if (ap) ok(ll.includes(`20h10 às 20h40: ${ap.A}`) && ll.includes(`15h30 às 16h30: passagem de som de ${ap.B}`), `mensagem do Apresenta (${ap.d}): abertura ${ap.A}, ${ap.B} passa o som primeiro (quem toca por último)`);
     else ok(true, 'mensagem do Apresenta: nenhuma noite futura do Apresenta com 2 confirmados nos dados (sem o que conferir)');
-    ok(/16h10 às 16h40: passagem de som de LuizGa/.test(ll) && /21h30 às 21h50: olho no olho/.test(ll), 'mensagem do Descubra com 3 artistas: ordem do line-up e olho no olho');
+    // Descubra com 3 confirmados: procura a próxima noite nos dados (a de LuizGa passou e o Descubra pausou em 2027; 18/12/2026).
+    const desc = (() => { const fs = require('fs'), path = require('path'), raiz = path.join(__dirname, '..', '..');
+      const noites = JSON.parse(fs.readFileSync(path.join(raiz, 'data/noites.json'), 'utf8')).eventos, hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+      const evs = fs.readFileSync(path.join(raiz, 'data/eventos.psv'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('|'));
+      for (const [id, nome, st, d] of evs.sort((x, y) => x[3].localeCompare(y[3]))) {
+        const n = noites[id]; if (d <= hoje || !/descubra/i.test(nome) || /cancel/i.test(st) || !n) continue;
+        const conf = n.artistas.filter((a) => a.status === 'Confirmado' && a.ordem != null);
+        if (conf.length === 3) return { d, nomes: conf.map((a) => a.nome) };
+      } return null; })();
+    if (desc) ok(desc.nomes.every((x) => ll.includes(`passagem de som de ${x}`)) && /olho no olho/.test(ll), `mensagem do Descubra (${desc.d}) com 3 artistas: passagem de som de cada um e olho no olho`);
+    else ok(true, 'mensagem do Descubra: nenhuma noite futura do Descubra com 3 confirmados nos dados (sem o que conferir)');
     ok(/Ordem de apresentação não definida no line-up: pedir à Isa/.test(ll), 'sem ordem no line-up, a mensagem não sai e pede à Isa');
     ok(/artista e casa lado a lado/i.test(ll) && /Ordem da noite/.test(ll) && /Disponibilidade/.test(ll) && (await p.$$eval('a[href^="https://www.google.com/maps/search/"]', (xs) => xs.length)) > 0, 'equipe: cada data com artista e casa lado a lado, com endereço clicável');
     // 4. Painel estratégico (adm): réguas a validar e qualidade dos dados.
