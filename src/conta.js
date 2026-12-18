@@ -594,7 +594,7 @@ const TQConta = (() => {
         else {
           motivo = String(motivo || "").replace(/\s+/g, " ").trim(); if (motivo.length < 5) throw new Error("Escreva o motivo: a pessoa vai ler o que precisa corrigir.");
           Object.assign(c, { devolvido_em: agora(), devolvido_por: db.sessao, devolvido_motivo: motivo.slice(0, 500) });
-          if (c.evento_id) db.chk = db.chk.filter((x) => !(x.user_id === c.user_id && x.evento_id === c.evento_id && x.item === "contrato"));
+          { const evs = c.eventos?.length ? c.eventos : c.evento_id ? [c.evento_id] : []; db.chk = db.chk.filter((x) => !(x.user_id === c.user_id && evs.includes(x.evento_id) && x.item === "contrato")); }
         }
         gravar(); return { ...c };
       },
@@ -1981,7 +1981,7 @@ const TQConta = (() => {
   // método, src/modelos.js) e o SOS do que é dela: equipe incompleta a 14 dias, contrato sem assinar a 10 e passos atrasados.
   function passosDaConta(e, modelo) {
     const feitos = window.TQModelos ? TQModelos.feitosDe(S.conta.chk, e.id) : Object.fromEntries(S.conta.chk.filter((c) => c.evento_id === e.id && c.feito).map((c) => [c.item, true]));
-    const ctData = meusContratos().filter((c) => c.evento_id === e.id), ctPend = ctData.find((c) => c.status === "enviado" && !ctRecebido(c));
+    const ctData = meusContratos().filter((c) => ctCobre(c, e.id)), ctPend = ctData.find((c) => c.status === "enviado" && !ctRecebido(c));
     if (ctData.some((c) => c.status === "assinado" || ctRecebido(c))) feitos.contrato ||= true;
     else if (ctData.some(ctPedidoDeNovo)) feitos.contrato = false;
     const fs = funcoesDe();
@@ -2024,7 +2024,7 @@ const TQConta = (() => {
   // Contrato da data, modelo geral e arquivos enviados pela própria conta (rider, mapa de palco, fotos, release).
   function blocoMateriais(e) {
     const docs = (S.conta.docs || []).filter((d) => d.evento_id === e.id || (!d.evento_id && d.tipo === "modelo"));
-    const digitais = meusContratos().filter((c) => c.evento_id === e.id);
+    const digitais = meusContratos().filter((c) => ctCobre(c, e.id));
     const meus = (S.conta.arqs || {})[e.id] || [];
     const artista = S.conta.perfil.tipo === "artista";
     return `<details style="margin-top:6px"><summary>Contrato e materiais${docs.length + meus.length + digitais.length ? ` (${docs.length + meus.length + digitais.length})` : ""}</summary>
@@ -2037,6 +2037,15 @@ const TQConta = (() => {
 
   // ---------- contrato automático ----------
   // Equipe: modelos, preparar (campos da equipe preenchidos, o resto fica para a pessoa) e acompanhar.
+  // Escolha das datas do contrato por artista: as datas da pessoa escolhida já vêm marcadas.
+  function datasVariasCt(datas, contas, pre) {
+    const hoje = new Date().toISOString().slice(0, 10), p = contas.find((x) => x.id === pre.conta), nome = String(p?.vinculo_nome || p?.nome || "").toLowerCase();
+    const dela = (e) => !!p && ((e.au || []).includes(p.id) || (nome && (e.a || []).some((a) => a.toLowerCase() === nome)) || (p.tipo === "casa" && nome && String(e.h || "").toLowerCase() === nome));
+    const futuras = datas.filter((e) => e.d >= hoje && !e.z), minhas = futuras.filter(dela), lista = minhas.length ? [...minhas, ...futuras.filter((e) => !dela(e))] : futuras;
+    return `<div class="card" style="margin:10px 0 0;padding:12px" id="ctVarias"><b>Quais datas entram neste contrato?</b>
+      <p class="muted" style="margin:4px 0 8px;font-size:13px">${p ? (minhas.length ? `As ${minhas.length} datas de ${esc(p.rotulo || p.vinculo_nome || "")} já vêm marcadas. Desmarque o que não entra.` : "Esta conta ainda não aparece em nenhuma data: marque as datas da negociação.") : "Escolha a conta primeiro para as datas dela virem marcadas."} Marque pelo menos 2.</p>
+      <div style="max-height:260px;overflow:auto;display:grid;gap:4px">${lista.slice(0, 120).map((e) => `<label class="fcheck"><input type="checkbox" data-ct-ev-varias value="${esc(e.id)}"${dela(e) ? " checked" : ""}> <span>${esc(linhaDataCt(e))}${(e.a || []).length ? ` <span class="muted" style="font-size:12px">· ${esc(e.a.join(", "))}</span>` : ""}</span></label>`).join("") || '<span class="muted">Nenhuma data futura.</span>'}</div></div>`;
+  }
   function secaoContratos(E, contas, datas, dataTxt, nomeConta) {
     // Contrato por área (pedido da Marina, 17/11/2026): Isa (Agenda) libera o da artista; Gui (Operações) o da casa.
     const ehCasaMod = (m) => /^casa|parceria|franque/i.test(m.nome || ""), artOk = temArea("agenda"), casaOk = temArea("operacoes");
@@ -2047,7 +2056,7 @@ const TQConta = (() => {
     const lista = (E.contr || []).filter((c) => c.status !== "cancelado" || S.cVerCancel);
     const pre = prep || S.cPre || {};
     // Próximas datas (60 dias) sem contrato digital nem contrato anexado: para ninguém ficar sem.
-    const comContrato = new Set([...(E.contr || []).filter((c) => c.status !== "cancelado").map((c) => c.evento_id), ...(E.docs || []).filter((d) => d.tipo === "contrato").map((d) => d.evento_id)]);
+    const comContrato = new Set([...(E.contr || []).filter((c) => c.status !== "cancelado").flatMap((c) => c.eventos?.length ? c.eventos : [c.evento_id]), ...(E.docs || []).filter((d) => d.tipo === "contrato").map((d) => d.evento_id)]);
     const ate = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), hoje = new Date().toISOString().slice(0, 10);
     const semContrato = datas.filter((e) => e.d >= hoje && e.d <= ate && !comContrato.has(e.id));
     const contaDe = (e) => (e.au?.length && contas.find((p) => p.id === e.au[0])) || contas.find((p) => p.vinculo_nome && (e.a || []).some((a) => a.toLowerCase() === p.vinculo_nome.toLowerCase()));
@@ -2056,11 +2065,12 @@ const TQConta = (() => {
       <details style="margin:0 0 10px"><summary>Como funciona o contrato automático</summary><p class="muted" style="margin:6px 0 0;font-size:14px">O site preenche o que já sabe (nome, data, cidade, casa); você completa o cachê e o que mais souber. O que ficar em branco a pessoa completa (CPF, endereço, Pix…). O contrato vai já assinado pelo Tranquilo: a pessoa baixa o PDF, assina e envia de volta, e você confere aqui.</p></details>
       <div class="grid g3">
         <label class="fcampo"><b>Conta</b><select id="ctConta"><option value="">Escolha a artista ou casa</option>${contas.map((p) => `<option value="${p.id}"${pre.conta === p.id ? " selected" : ""}>${esc(p.rotulo)} · ${p.tipo}</option>`).join("")}</select></label>
-        <label class="fcampo"><b>Data</b><select id="ctEv"><option value="">Sem data específica</option>${datas.map((e) => `<option value="${esc(e.id)}"${pre.ev === e.id ? " selected" : ""}>${dt(e.d)} · ${esc(e.c)} · ${esc(e.a.join(", ") || e.m)}</option>`).join("")}</select></label>
+        <label class="fcampo"><b>Data</b><select id="ctEv"><option value="">Sem data específica</option>${ctVarias() ? `<option value="__varias"${pre.ev === "__varias" ? " selected" : ""}>Várias datas (um contrato só)</option>` : ""}${datas.map((e) => `<option value="${esc(e.id)}"${pre.ev === e.id ? " selected" : ""}>${dt(e.d)} · ${esc(e.c)} · ${esc(e.a.join(", ") || e.m)}</option>`).join("")}</select></label>
         <label class="fcampo"><b>Modelo</b><select id="ctMod"><option value="">${mods.length ? "Escolha o modelo" : "Cadastre um modelo abaixo"}</option>${mods.map((m) => `<option value="${m.id}"${prep?.modelo === m.id ? " selected" : ""}>${esc(m.nome)}</option>`).join("")}</select></label>
-      </div><div class="barra-acoes">${comExplica(`<button class="btn" id="ctPrep">Preparar contrato</button>`, "Mostra os campos para você conferir aqui. Ainda não envia nada.")}</div>
+      </div>${pre.ev === "__varias" && !prep ? datasVariasCt(datas, contas, pre) : ""}<div class="barra-acoes">${comExplica(`<button class="btn" id="ctPrep">Preparar contrato</button>`, "Mostra os campos para você conferir aqui. Ainda não envia nada.")}</div>
       ${prep ? `<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
         <label class="fcampo"><b>Nome do contrato</b><input id="ctTit" maxlength="160" value="${esc(prep.titulo)}"></label>
+        ${prep.eventos ? `<div class="alert good" style="margin:10px 0"><b>Um contrato para ${prep.eventos.length} datas</b>${prep.eventos.map((i) => evPorId(i)).filter(Boolean).map((e) => esc(linhaDataCt(e))).join("<br>")}<br><span class="muted" style="font-size:13px">A lista vai no fim do contrato. Quando a pessoa devolver assinado, o passo do contrato fica feito em todas essas datas.</span></div>` : ""}
         <p style="margin:10px 0 6px"><b>Campos do modelo</b> <span class="muted" style="font-size:13px">· em branco = a pessoa preenche</span></p>${prep.daFicha ? `<div class="alert good" style="margin:0 0 10px"><b>${prep.daFicha} ${prep.daFicha === 1 ? "campo veio" : "campos vieram"} da Ficha</b>Confira antes de enviar. O que ficou em branco não está na Ficha: a pessoa completa na hora de assinar.</div>` : ""}
         <div class="grid g2">${prep.campos.map((c) => `<label class="fcampo"><b>${esc(c.rotulo)}</b><input data-ct-campo="${esc(c.chave)}" maxlength="300" value="${esc(prep.valores[c.chave] || "")}" placeholder="a pessoa preenche"></label>`).join("") || `<p class="muted">Este modelo não tem campos: o texto vai como está.</p>`}</div>
         <div class="barra-acoes">${comExplica(`<button class="btn pri" id="ctEnviar">Enviar para assinatura</button>`, "Vai já assinado pelo Tranquilo. A pessoa vê no passo a passo dela, assina e devolve; você confere aqui.")}${comExplica(`<button class="btn ghost" id="ctDescartar">Descartar este rascunho</button>`, "Nada é enviado.")}</div></div>` : ""}
@@ -2185,6 +2195,11 @@ const TQConta = (() => {
   }
   // Artista e casa: contratos pendentes no topo do passo a passo e a tela de leitura e assinatura.
   const meusContratos = () => (S.conta.contr || []).filter((c) => c.status !== "cancelado");
+  // Contrato por artista com várias datas (v47, Isa, 18/12/2026): o contrato vale para todas as datas da lista.
+  const ctCobre = (c, id) => !!id && (c.evento_id === id || (c.eventos || []).includes(id));
+  const ctVarias = () => reunioesLiberado();
+  const evPorId = (id) => (S.pub?.agenda || []).find((x) => x.id === id) || S.pac?.eventos?.find((x) => x.id === id) || (S.eq?.datasP || []).map(eventoDoPortal).find((x) => x.id === id);
+  const linhaDataCt = (e) => `${dt(e.d)} · ${e.h || e.c || ""}${e.h && e.c ? ` · ${e.c}` : ""}${e.noite?.inicio ? ` · ${e.noite.inicio.replace(":00", "h").replace(":", "h")}` : ""}`;
   function avisoContratos() {
     // Devolvido pela equipe primeiro: é a pendência mais urgente da pessoa.
     const pend = meusContratos().filter((c) => c.status === "enviado" && !ctRecebido(c)).sort((a, b) => ctPedidoDeNovo(b) - ctPedidoDeNovo(a));
@@ -3087,7 +3102,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const filtros = filtrosDp(E, casas), FL = filtroDp();
       const hoje = hojeIso(), todasL = (E.datasP || []).filter((x) => S.dpVerTodas || String(x.dia) >= hoje).sort((a, b) => String(a.dia).localeCompare(String(b.dia)));
       const lista = todasL.filter((x) => FL.cid(x.cidade) && FL.casa(x.casa_nome) && FL.art((x.artistas || []).map((a) => a.nome)));
-      const contrDe = (x) => (E.contr || []).filter((c) => c.evento_id === "p:" + x.id && c.status !== "cancelado");
+      const contrDe = (x) => (E.contr || []).filter((c) => ctCobre(c, "p:" + x.id) && c.status !== "cancelado");
       return `<div class="tag">Agenda</div><h1>Criar datas</h1>
       <p class="sub">A data criada aqui aparece na hora para a casa e para as artistas (Datas, passo a passo, cronograma), entra em "Preparar contrato" e gera a mensagem de cronograma. O Notion não muda: lance lá também enquanto o Notion for a agenda oficial.</p>
       ${filtros}
@@ -3189,7 +3204,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const cidades = [...new Set(evs.map((e) => e.c).filter(Boolean))].sort();
       const lista = evs.filter((e) => !f.cidade || e.c === f.cidade).slice(0, 80);
       const fichaDe = (e) => (E.casas || []).find((c) => k(c.dados?.nome) === k(e.h) || k(c.perfil?.vinculo_nome) === k(e.h) || c.id === e.kc);
-      const contrDe = (e) => { const cs = (E.contr || []).filter((c) => c.evento_id === e.id && c.status !== "cancelado"); return !cs.length ? "–" : cs.every(ctAssinado) ? "✓ assinado" : "aguardando"; };
+      const contrDe = (e) => { const cs = (E.contr || []).filter((c) => ctCobre(c, e.id) && c.status !== "cancelado"); return !cs.length ? "–" : cs.every(ctAssinado) ? "✓ assinado" : "aguardando"; };
       return `<div class="tag">Visão geral</div><h1>Próximas datas da rede</h1><p class="sub">Um panorama das próximas datas da rede, pra você se situar.</p>
       <div class="filters"><select data-gf="cidade" aria-label="Cidade"><option value="">Todas as cidades (${evs.length})</option>${cidades.map((c) => `<option value="${esc(c)}"${c === f.cidade ? " selected" : ""}>${esc(c)} (${evs.filter((e) => e.c === c).length})</option>`).join("")}</select></div>
       ${tabela("geral", [
@@ -3208,7 +3223,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const k = (x) => String(x || "").trim().toLowerCase();
       const f = S.pf ||= { cidade: "", casa: "", status: "", foco: "" };
       const casaDe = (e) => (E.casas || []).find((c) => k(c.dados?.nome) === k(e.h) || k(c.perfil?.vinculo_nome) === k(e.h));
-      const contratoDe = (e) => { const cs = (E.contr || []).filter((c) => c.evento_id === e.id && c.status !== "cancelado"); const anexado = (E.docs || []).some((d) => d.evento_id === e.id && d.tipo === "contrato");
+      const contratoDe = (e) => { const cs = (E.contr || []).filter((c) => ctCobre(c, e.id) && c.status !== "cancelado"); const anexado = (E.docs || []).some((d) => d.evento_id === e.id && d.tipo === "contrato");
         return cs.length ? (cs.every(ctAssinado) ? ["b-good", "assinado no site"] : ["b-warn", `${cs.filter((c) => !ctAssinado(c)).length} para assinar`]) : anexado ? ["", "PDF anexado (assinatura não confirmada)"] : ["b-crit", "sem contrato"]; };
       const linhas = P.eventos.filter((e) => !e.z && e.d >= hoje).map((e) => { const c = casaDe(e), ct = contratoDe(e);
         const pend = [...(!e.l ? ["sem link de ingressos"] : []), ...(ct[0] === "b-crit" ? ["sem contrato"] : []), ...(!c ? ["casa sem ficha no site"] : c.status !== "habilitada" ? [`ficha: ${STATUS_CASA[c.status]?.[1] || c.status}`] : []),
@@ -4114,6 +4129,16 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const conta = $("#ctConta").value, ev = $("#ctEv").value, modelo = $("#ctMod").value;
       if (barrar($("#ctErr"), [[$("#ctConta"), !conta && "escolha a conta da artista ou da casa"], [$("#ctMod"), !modelo && "escolha um modelo de contrato"]], "Falta escolher")) return true;
       const m = S.eq.modContr.find((x) => x.id === modelo);
+      if (ev === "__varias") {
+        const evs = [...document.querySelectorAll("[data-ct-ev-varias]:checked")].map((i) => evPorId(i.value)).filter(Boolean).sort((a, b) => a.d.localeCompare(b.d));
+        if (evs.length < 2) { diz($("#ctErr"), "Marque pelo menos 2 datas (para uma data só, escolha a data na lista)."); $("#ctVarias")?.scrollIntoView({ block: "center" }); return true; }
+        const base = montarContrato(m, conta, evs[0], null), so = (f) => [...new Set(evs.map(f).filter(Boolean))].join(", ");
+        const troca = { data: evs.map((e) => dt(e.d)).join(", "), cidade: so((e) => e.c), casa: so((e) => e.h), evento: so((e) => e.t || e.n), horario: so((e) => e.noite?.inicio?.replace(":00", "h").replace(":", "h")) };
+        for (const [k, v] of Object.entries(troca)) if (k in base.valores && v) base.valores[k] = v.slice(0, 300);
+        const p0 = (S.eq.perfis || []).find((x) => x.id === conta) || {};
+        S.cPrep = { conta, ev: evs[0].id, eventos: evs.map((e) => e.id), modelo, ...base, titulo: `${m.nome} · ${nomeDaConta(p0) || p0.nome || p0.email || ""} · ${evs.length} datas`.slice(0, 160) };
+        render(); $("#ctTit")?.scrollIntoView({ block: "center" }); return true;
+      }
       const e = (S.pub?.agenda || []).find((x) => x.id === ev) || S.pac?.eventos?.find((x) => x.id === ev) || (S.eq.datasP || []).map(eventoDoPortal).find((x) => x.id === ev);
       // O que já está no portal: Ficha da casa (ou inscrição da artista). O que a pessoa preencheu em contratos
       // anteriores ela mesma confere na hora de assinar (dadosAnteriores).
@@ -4258,13 +4283,13 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const chaves = [...document.querySelectorAll("[data-ct-campo]")].filter((i) => /[{}]{2}/.test(i.value));
       if (barrar($("#ctErr"), [[$("#ctTit"), P.titulo.length < 2 && "dê um nome ao contrato (pelo menos 2 letras)"], ...chaves.map((i) => [i, "os campos não podem ter {{ ou }}"])], "Não enviou")) return true;
       const daEquipe = P.campos.filter((c) => P.valores[c.chave]), daPessoa = P.campos.filter((c) => !P.valores[c.chave]);
-      const texto = TQContrato.preencher(P.texto, daEquipe, P.valores);
+      const texto = TQContrato.preencher(P.texto, daEquipe, P.valores) + (P.eventos ? `\n\nDATAS COBERTAS POR ESTE CONTRATO\n${P.eventos.map((i) => evPorId(i)).filter(Boolean).map((e) => `- ${linhaDataCt(e)}`).join("\n")}` : "");
       if (texto.length < 50) return erro("O texto do modelo está curto demais."), true;
       const igual = (S.eq?.contr || []).find((x) => x.user_id === P.conta && (x.evento_id || null) === (P.ev || null) && x.modelo_id === P.modelo && x.status !== "cancelado");
       if (igual && !confirmaAqui(t, `Já existe um contrato deste modelo para esta pessoa${P.ev ? " nesta data" : ""} (${igual.status === "assinado" ? "assinado" : "aguardando assinatura"}). Criar outro mesmo assim?`, "A pessoa passa a ver os dois pedidos de assinatura. Se foi engano, toque em \"Não, voltar\".", "Sim, criar outro")) return true;
       if (P.enviando) return true; P.enviando = true;
       await acao(t, async () => {
-        await api.criarContrato({ user_id: P.conta, evento_id: P.ev || null, titulo: P.titulo, modelo_id: P.modelo, texto, campos: daPessoa });
+        await api.criarContrato({ user_id: P.conta, evento_id: P.ev || null, ...(P.eventos ? { eventos: P.eventos } : {}), titulo: P.titulo, modelo_id: P.modelo, texto, campos: daPessoa });
         TQDiario.registrar("contrato_enviado", { campos_pessoa: daPessoa.length });
         S.cPrep = null; S.cPre = null; S.eq = null; render();
       }, { st: "#ctErr", espera: "Enviando…", ok: "Contrato enviado para assinatura. A pessoa já vê o pedido na área dela. Próximo passo: quando ela devolver assinado, confira em \"Contratos para assinar\"." });
@@ -4327,7 +4352,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         const ehCasa = (E.perfis || []).find((p) => p.id === l.user_id)?.tipo === "casa", m = ehCasa ? mC : mA;
         if (!m) { sem.push(l.nome); continue; }
         // Sem duplicar: confere de novo na hora (outra pessoa da equipe pode ter gerado enquanto isso).
-        if ((E.contr || []).some((c) => c.user_id === l.user_id && c.evento_id === "p:" + id && c.status !== "cancelado")) continue;
+        if ((E.contr || []).some((c) => c.user_id === l.user_id && ctCobre(c, "p:" + id) && c.status !== "cancelado")) continue;
         const P = montarContrato(m, l.user_id, e, l);
         for (const c of P.campos) { const v = (S.lpVal || {})[l.user_id + "|" + c.chave]; if (v && !/[{}]{2}/.test(v)) P.valores[c.chave] = v; }
         const daEquipe = P.campos.filter((c) => P.valores[c.chave]), daPessoa = P.campos.filter((c) => !P.valores[c.chave]);
@@ -4584,8 +4609,8 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         (E.insc || []).filter((i) => i.status !== "encerrada").map((i) => ({ i, e: proxArt(i) })).filter((x) => x.e && x.e.d <= mais(45)).map((x) => ({ ...x, p: pendFichaEq(x.i) })).filter((x) => x.p.length)
           .map(({ i, e, p }) => ({ abrir: "insc:" + i.id, quem: nomeArtista(i), onde: e.h || e.c || "", quando: e.d, ev: e, extra: "falta: " + esc(p.slice(0, 3).map((x) => x.txt).join(", ").toLowerCase()) + (p.length > 3 ? ` e mais ${p.length - 3}` : "") })), { prio: 4, grupo: ["ficha de artista incompleta", "fichas de artista incompletas"] });
       // Uma linha por artista da data do portal (30 dias) ainda sem contrato: "Preparar contrato" já escolhe a data e a conta.
-      const temCtEv = (e) => (E.contr || []).some((c) => c.evento_id === e.id && c.status !== "cancelado") || (E.docs || []).some((d) => d.evento_id === e.id && d.tipo === "contrato");
-      const temCtArt = (e, uid) => (E.contr || []).some((c) => c.evento_id === e.id && c.status !== "cancelado" && c.user_id === uid);
+      const temCtEv = (e) => (E.contr || []).some((c) => ctCobre(c, e.id) && c.status !== "cancelado") || (E.docs || []).some((d) => d.evento_id === e.id && d.tipo === "contrato");
+      const temCtArt = (e, uid) => (E.contr || []).some((c) => ctCobre(c, e.id) && c.status !== "cancelado" && c.user_id === uid);
       if (E.contr !== null) bloco("Preparar contrato de artista", "Abre o line-up da data: \"Preparar contratos do line-up\" gera um para cada artista que falta.", "documentos",
         futuros.filter((e) => e.portal && e.d <= mais(30)).flatMap((e) => { const arts = [...(e.portal.artistas || [])].sort((a, b) => (a.ordem || 99) - (b.ordem || 99));
           const sem = arts.filter((a) => a.user_id ? !temCtArt(e, a.user_id) : !temCtEv(e));
@@ -4663,7 +4688,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const casa = (E.casas || []).find((c) => c.id === e.kc || (e.h && (k(c.dados?.nome) === k(e.h) || k(c.perfil?.vinculo_nome) === k(e.h))));
       const ref = casa?.perfil?.vinculo_nome || casa?.dados?.nome || e.h || "";
       const casaUsers = perfis.filter((p) => p.tipo === "casa" && (p.id === casa?.user_id || (ref && k(p.vinculo_nome) === k(ref)))).map((p) => p.id);
-      const cts = (E.contr || []).filter((c) => c.evento_id === e.id && c.status !== "cancelado");
+      const cts = (E.contr || []).filter((c) => ctCobre(c, e.id) && c.status !== "cancelado");
       const pdf = (E.docs || []).some((d) => d.evento_id === e.id && d.tipo === "contrato");
       const estado = (cs) => !cs.length ? (pdf ? "assinado" : "sem") : cs.every(ctAssinado) ? "assinado" : "enviado";
       const fCasa = MD().feitosDe(E.chk, e.id, (c) => casaUsers.includes(c.user_id));
@@ -6842,6 +6867,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.matches?.("[data-gf]")) { (S.gf ||= {})[ev.target.dataset.gf] = ev.target.value; render(); return; }
     if (ev.target.matches?.("[data-hist-f]")) { S.histF = ev.target.value; render(); $("[data-hist-f]")?.focus(); return; }
     if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
+    if ((ev.target.id === "ctEv" || ev.target.id === "ctConta") && ctVarias() && !S.cPrep && ($("#ctEv")?.value === "__varias" || S.cPre?.ev === "__varias")) { S.cPre = { ev: $("#ctEv").value, conta: $("#ctConta").value }; const mod = $("#ctMod")?.value; render(); if (mod && $("#ctMod")) $("#ctMod").value = mod; return; }
     if (ev.target.id === "reunF") { S.reunF = ev.target.value; render(); $("#reunF")?.focus(); return; }
     if (ev.target.id === "excDia") {
       const alvo = S.excAberto, dia = ev.target.value, c = alvo && contextoDisp(alvo); if (!c) return;
@@ -6922,7 +6948,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         if (t.dataset.anexoPasso) { const [pe, pc] = [t.dataset.anexoPasso.slice(0, t.dataset.anexoPasso.lastIndexOf("|")), t.dataset.anexoPasso.slice(t.dataset.anexoPasso.lastIndexOf("|") + 1)];
           try { await api.marcar(pe, pc, true); S.conta.chk = await lerChecklist(); } catch { /* o arquivo já foi; a equipe vê o anexo */ } }
         const ctId = ev.startsWith("contrato_") && ev.slice(9), ct = ctId && meusContratos().find((x) => x.id === ctId);
-        if (ct?.evento_id) { try { await api.marcar(ct.evento_id, "contrato", true); S.conta.chk = await lerChecklist(); } catch { /* o arquivo já foi; o passo aparece feito pelo arquivo */ } } TQDiario.registrar("enviou_arquivo", { evento: ev }); render(); document.querySelectorAll("details").forEach((d) => { if (d.querySelector(`[data-enviar-arquivo="${ev}"]`)) { d.open = true; d.closest(".card")?.querySelectorAll("details").forEach((x) => { if (x.contains(d)) x.open = true; }); } }); const m2 = $(`#arqErr-${CSS.escape(ev)}`); if (m2) diz(m2, "✓ Arquivo enviado. A equipe do Tranquilo já consegue ver."); else avisoGeral("✓ Arquivo enviado. A equipe do Tranquilo já consegue ver."); }
+        if (ct?.evento_id) { try { for (const evc of ct.eventos?.length ? ct.eventos : [ct.evento_id]) await api.marcar(evc, "contrato", true); S.conta.chk = await lerChecklist(); } catch { /* o arquivo já foi; o passo aparece feito pelo arquivo */ } } TQDiario.registrar("enviou_arquivo", { evento: ev }); render(); document.querySelectorAll("details").forEach((d) => { if (d.querySelector(`[data-enviar-arquivo="${ev}"]`)) { d.open = true; d.closest(".card")?.querySelectorAll("details").forEach((x) => { if (x.contains(d)) x.open = true; }); } }); const m2 = $(`#arqErr-${CSS.escape(ev)}`); if (m2) diz(m2, "✓ Arquivo enviado. A equipe do Tranquilo já consegue ver."); else avisoGeral("✓ Arquivo enviado. A equipe do Tranquilo já consegue ver."); }
       catch (e) { t.disabled = false; const m = (msg?.isConnected && msg) || $(`#arqErr-${CSS.escape(ev)}`); const tx = traduz(e.message || "") + " O arquivo não foi enviado: escolha de novo."; if (m) diz(m, tx); else avisoGeral(tx); t.value = ""; }
       return;
     }
@@ -7094,7 +7120,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const E = S.eq; if (!E) return "";
     const k = (x) => String(x || "").trim().toLowerCase();
     const c = (E.casas || []).find((x) => x.id === e.kc || (e.h && (k(x.dados?.nome) === k(e.h) || k(x.perfil?.vinculo_nome) === k(e.h))));
-    const cts = (E.contr || []).filter((x) => x.evento_id === e.id && x.status !== "cancelado");
+    const cts = (E.contr || []).filter((x) => ctCobre(x, e.id) && x.status !== "cancelado");
     return `<h3>Na rede</h3><dl class="kv"><dt>Ficha da casa</dt><dd>${c ? `${badgeEtapa(etapaCasaEq(E, c))} <button class="btn sm" data-click="casacad:${c.id}">Abrir a Ficha</button>` : '<span class="muted">sem Ficha no portal</span>'}</dd>
       <dt>Contratos</dt><dd>${cts.length ? cts.map((x) => `<button class="btn sm" data-abrir="ct:${x.id}" onclick="dlg.close()">${esc(x.titulo)} · ${situacaoCt(x).rotulo}</button>`).join(" ") : '<span class="muted">nenhum contrato no portal</span>'}</dd>
       ${e.portal ? `<dt>Origem</dt><dd>Data criada no portal</dd>` : `<dt>Origem</dt><dd>Notion</dd>`}</dl>`;

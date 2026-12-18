@@ -4597,3 +4597,28 @@ drop policy if exists reun_apagar on reunioes_comerciais;
 create policy reun_apagar on reunioes_comerciais for delete using (area_ok('agenda') and status <> 'aprovada' and (criado_por = auth.uid() or eh_adm()));
 revoke all on reunioes_comerciais from anon;
 grant select, insert, update, delete on reunioes_comerciais to authenticated;
+
+-- ============================================================================================================
+-- v47 (18/12/2026, Isa): um contrato por artista cobrindo várias datas da negociação ("o ideal era um contrato por
+-- artista que englobasse todas as datas"). contratos.eventos lista as datas cobertas (ids do Notion ou "p:<id>" das
+-- datas do portal); evento_id continua sendo a primeira, para o que já existe seguir igual. A lista não muda depois de
+-- enviado (a equipe só tem update na coluna status). Pedir o arquivo de novo reabre o passo "contrato" em todas as datas.
+-- Idempotente.
+-- ============================================================================================================
+alter table contratos add column if not exists eventos text[];
+do $$ begin
+  alter table contratos add constraint contratos_eventos_ok check (eventos is null or (cardinality(eventos) between 2 and 60 and length(array_to_string(eventos, ',')) <= 6000));
+exception when duplicate_object then null; end $$;
+create index if not exists contratos_eventos_idx on contratos using gin (eventos);
+create or replace function contrato_devolvido_datas() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.eventos is not null then
+    delete from checklist where user_id = new.user_id and evento_id = any(new.eventos) and item = 'contrato';
+  end if;
+  return new;
+end $$;
+revoke all on function contrato_devolvido_datas() from public, anon, authenticated;
+drop trigger if exists trg_contrato_devolvido_datas on contratos;
+create trigger trg_contrato_devolvido_datas after update on contratos for each row
+  when (new.devolvido_em is not null and new.devolvido_em is distinct from old.devolvido_em) execute function contrato_devolvido_datas();
