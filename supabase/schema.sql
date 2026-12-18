@@ -4622,3 +4622,35 @@ revoke all on function contrato_devolvido_datas() from public, anon, authenticat
 drop trigger if exists trg_contrato_devolvido_datas on contratos;
 create trigger trg_contrato_devolvido_datas after update on contratos for each row
   when (new.devolvido_em is not null and new.devolvido_em is distinct from old.devolvido_em) execute function contrato_devolvido_datas();
+
+-- ============================================================================================================
+-- v48 (18/12/2026, Thales e Isa): reuniões comerciais aceitam conversa exportada do WhatsApp (fonte) e travam o fechamento
+-- de acordo fora do padrão. Se a leitura achou ponto fora do padrão (leitura.fora_do_padrao), aprovar como Ganho comercial
+-- ou Contrato assinado exige registrar com quem do time foi alinhado (alinhado). Idempotente.
+-- ============================================================================================================
+alter table reunioes_comerciais add column if not exists fonte text not null default 'reuniao';
+alter table reunioes_comerciais add column if not exists alinhado text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'reunioes_fonte_ok') then
+    alter table reunioes_comerciais add constraint reunioes_fonte_ok check (fonte in ('reuniao', 'whatsapp'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'reunioes_alinhado_ok') then
+    alter table reunioes_comerciais add constraint reunioes_alinhado_ok check (alinhado is null or length(alinhado) <= 300);
+  end if;
+end $$;
+
+create or replace function reuniao_trava_padrao() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  if new.status = 'aprovada' and new.etapa_final in ('ganho_comercial', 'contrato_assinado') then
+    if jsonb_typeof(new.leitura -> 'fora_do_padrao') = 'array' then n := jsonb_array_length(new.leitura -> 'fora_do_padrao'); end if;
+    if n > 0 and coalesce(trim(new.alinhado), '') = '' then
+      raise exception 'Acordo fora do padrão: alinhe com o time e escreva com quem antes de fechar.';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function reuniao_trava_padrao() from public, anon, authenticated;
+drop trigger if exists trg_reuniao_trava_padrao on reunioes_comerciais;
+create trigger trg_reuniao_trava_padrao before insert or update on reunioes_comerciais for each row execute function reuniao_trava_padrao();

@@ -564,12 +564,13 @@ const TQConta = (() => {
         if (!String(d.artista || "").trim()) throw new Error("Escreva o nome do artista.");
         if (tr.length < 50) throw new Error("Cole a transcrição inteira (ela está muito curta).");
         const L = window.TQReunioes.porRegras(tr);
-        (db.reun ||= []).push({ id: id(), criado_por: db.sessao, criado_em: agora(), dia: d.dia, artista: d.artista.trim(), interlocutor: d.interlocutor || null, transcricao: tr.slice(0, 200000), status: "lida", tentativas: 1, leitura: L, lida_em: agora(), etapa_final: L.etapa, proxima_acao: L.proxima_acao, proxima_data: null, motivo_perda: null, notas: null, aprovado_por: null, aprovado_em: null }); gravar();
+        (db.reun ||= []).push({ id: id(), criado_por: db.sessao, criado_em: agora(), dia: d.dia, artista: d.artista.trim(), interlocutor: d.interlocutor || null, fonte: d.fonte === "whatsapp" ? "whatsapp" : "reuniao", alinhado: null, transcricao: tr.slice(0, 200000), status: "lida", tentativas: 1, leitura: L, lida_em: agora(), etapa_final: L.etapa, proxima_acao: L.proxima_acao, proxima_data: null, motivo_perda: null, notas: null, aprovado_por: null, aprovado_em: null }); gravar();
       },
       async salvarReuniao(rid, m) {
         exigeAgenda(); const x = (db.reun || []).find((y) => y.id === rid); if (!x) throw new Error("Reunião não encontrada.");
         if (m.status === "aprovada" && !m.etapa_final) throw new Error("Escolha a etapa antes de aprovar.");
         if (m.status === "aprovada" && ["perdido", "pausado"].includes(m.etapa_final) && !String(m.motivo_perda || "").trim()) throw new Error("Escreva o motivo (perdido ou pausado).");
+        if (m.status === "aprovada" && window.TQReunioes.precisaAlinhar(x.leitura, m.etapa_final) && !String(m.alinhado || "").trim()) throw new Error("Acordo fora do padrão: alinhe com o time e escreva com quem antes de fechar.");
         if (m.status === "aguardando") { Object.assign(x, { status: "lida", leitura: window.TQReunioes.porRegras(x.transcricao), lida_em: agora() }); gravar(); return; }
         const ap = m.status === "aprovada" ? (x.status === "aprovada" ? { aprovado_por: x.aprovado_por, aprovado_em: x.aprovado_em } : { aprovado_por: db.sessao, aprovado_em: agora() }) : { aprovado_por: null, aprovado_em: null };
         Object.assign(x, m, ap); gravar();
@@ -911,7 +912,7 @@ const TQConta = (() => {
       // Reuniões comerciais (v46): o banco confere quem vê (Agenda e administração); a leitura vem do leitor automático.
       async reunioes() { return ok(await sb.from("reunioes_comerciais").select("*").order("criado_em", { ascending: false }).limit(300)); },
       async criarReuniao(d) {
-        ok(await sb.from("reunioes_comerciais").insert({ dia: d.dia, artista: String(d.artista || "").trim(), interlocutor: d.interlocutor || null, transcricao: String(d.transcricao || "").trim().slice(0, 200000) }));
+        ok(await sb.from("reunioes_comerciais").insert({ dia: d.dia, artista: String(d.artista || "").trim(), interlocutor: d.interlocutor || null, ...(d.fonte === "whatsapp" ? { fonte: "whatsapp" } : {}), transcricao: String(d.transcricao || "").trim().slice(0, 200000) }));
       },
       async salvarReuniao(rid, m) {
         const [x] = ok(await sb.from("reunioes_comerciais").update(m).eq("id", rid).select("id"));
@@ -5099,19 +5100,22 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const linha = (x) => { const [st, cl] = ST_REUN[x.status] || [x.status, ""]; const et = x.etapa_final ? R.NOME[x.etapa_final] : "";
       return `<div class="card" style="margin:0"><div class="row" style="align-items:flex-start"><span><b>${esc(x.artista)}</b>${x.interlocutor ? ` · com ${esc(x.interlocutor)}` : ""}
         <div class="muted" style="font-size:13px;margin-top:2px">${dt(String(x.dia).slice(0, 10))}${et ? ` · etapa: ${esc(et)}` : ""}${x.proxima_acao ? ` · próximo: ${esc(x.proxima_acao)}${x.proxima_data ? ` (${dt(String(x.proxima_data).slice(0, 10))})` : ""}` : ""}</div></span>
-        <span class="badge ${cl}">${st}</span></div>
+        <span>${x.fonte === "whatsapp" ? '<span class="badge">WhatsApp</span> ' : ""}${(x.leitura?.fora_do_padrao || []).length ? '<span class="badge b-crit">fora do padrão</span> ' : ""}<span class="badge ${cl}">${st}</span></span></div>
         <div class="barra-acoes" style="margin-top:8px"><button class="btn sm${x.status === "lida" ? " pri" : ""}" data-reun-abrir="${esc(x.id)}">${x.status === "lida" ? "Revisar e aprovar" : "Abrir"}</button></div></div>`; };
     const f = (S.reunF ||= "abertas"), vis = L.filter((x) => f === "todas" || (f === "abertas" ? x.status !== "aprovada" : x.status === f));
     const artistas = [...new Set(L.map((x) => x.artista))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const hoje = new Date().toISOString().slice(0, 10);
     return tag + `<h1>Reuniões comerciais</h1>
-    <p class="sub">Cole a transcrição da reunião com o artista. Em até 10 minutos chega a leitura: a etapa sugerida no CRM (com o trecho que sustenta), a próxima ação e o que faltou perguntar. Você revisa, ajusta e aprova: só o que você aprova conta no funil.</p>
+    <p class="sub">Cole a transcrição da reunião com o artista ou envie a conversa do WhatsApp. Em até 10 minutos chega a leitura: a etapa sugerida no CRM (com o trecho que sustenta), a próxima ação, o que faltou perguntar e o que saiu do padrão do Tranquilo. Você revisa, ajusta e aprova: só o que você aprova conta no funil. Acordo fora do padrão só fecha depois de alinhado com o time.</p>
     <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${total} artista${total === 1 ? "" : "s"} com reunião aprovada (passe o mouse para ver quem)</span></h3>${funil}
     <details class="card"${L.length ? "" : " open"}><summary><b>Nova reunião</b></summary>
       <div class="fgrid" style="margin-top:12px"><label class="fcampo"><b>Artista</b><input id="rcArt" maxlength="200" list="rcArts" placeholder="Ex.: Alessandra Leão"><datalist id="rcArts">${artistas.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
       <label class="fcampo"><b>Dia da reunião</b><input type="date" id="rcDia" max="${hoje}" value="${hoje}"></label>
       <label class="fcampo"><b>Com quem (opcional)</b><input id="rcCom" maxlength="200" placeholder="Ex.: o empresário, Fulano"></label></div>
-      <label class="fcampo"><b>Transcrição</b><textarea id="rcTr" rows="8" maxlength="200000" placeholder="Cole aqui a transcrição inteira (Granola, Meet, Zoom, gravador do celular)."></textarea></label>
+      <div class="fgrid"><label class="fcampo"><b>O que é</b><select id="rcFonte"><option value="reuniao">Reunião ou ligação (transcrição)</option><option value="whatsapp">Conversa de WhatsApp</option></select></label>
+      <label class="fcampo"><b>Conversa do WhatsApp (arquivo .txt)</b><input type="file" id="rcArq" accept=".txt,text/plain"></label></div>
+      <p class="muted" style="font-size:12px;margin-top:-4px">No WhatsApp: abra a conversa › ⋮ (ou o nome do contato no iPhone) › Exportar conversa › <b>Sem mídia</b>. No iPhone vem um .zip: abra e envie o .txt que está dentro. Também dá para colar o texto abaixo. Data, hora, telefones e e-mails saem antes de enviar.</p>
+      <label class="fcampo"><b>Transcrição ou conversa</b><textarea id="rcTr" rows="8" maxlength="200000" placeholder="Cole aqui a transcrição inteira (Granola, Meet, Zoom, gravador do celular) ou a conversa do WhatsApp."></textarea></label>
       <p class="muted" style="font-size:12px">Avise o artista no começo da reunião que ela está sendo gravada e transcrita. Só a Agenda e a administração veem as transcrições.</p>
       <div class="barra-acoes"><button class="btn pri" data-reun-criar>Enviar para leitura</button></div><div class="err" id="rcErr" role="status" aria-live="polite"></div></details>
     <h3>Reuniões${pend ? ` <span class="badge b-warn">${pend} para revisar</span>` : ""}</h3>
@@ -5132,14 +5136,19 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         <div class="fgrid" style="gap:10px 20px">${campo("Cidades", l.cidades)}${campo("Período", l.periodo)}${campo("Condições", l.condicoes)}${campo("Formato", l.formato)}${campo("Objetivo do artista", l.objetivo)}</div>
         ${lista("O que faltou perguntar (para a próxima conversa)", l.faltou_perguntar)}${lista("Dúvidas e objeções", l.objecoes)}${lista("Combinados", l.compromissos)}
         ${msg ? `<details><summary>Mensagem pronta com o que faltou</summary><textarea id="rcMsg" rows="6" style="width:100%;margin-top:8px">${esc(msg)}</textarea><div class="barra-acoes"><button class="btn sm" data-reun-copiar>Copiar</button><span class="muted" id="rcMsgOk" style="font-size:12px"></span></div></details>` : ""}</div>`;
+    const fp = l.fora_do_padrao || [];
+    const alerta = fp.length ? `<div class="alert crit" data-reun-padrao><b>Acordo fora do padrão: fale com o time antes de fechar</b>
+      <ul style="margin:6px 0 0">${fp.map((p) => `<li><b>${esc(p.ponto)}</b>${p.trecho ? `<br><span class="muted" style="font-size:13px">“${esc(p.trecho)}”</span>` : ""}</li>`).join("")}</ul>
+      <p style="margin:8px 0 0;font-size:13px">Para aprovar como Ganho comercial ou Contrato assinado, escreva abaixo com quem do time foi alinhado. O padrão: ${R.PADRAO.map(([, n, f]) => `${esc(n)} (${esc(f)})`).join(" · ")}</p></div>` : "";
     return `<p><button class="btn sm ghost" data-reun-voltar>← Todas as reuniões</button></p>
-    <h1>${esc(x.artista)}</h1><p class="sub">Reunião de ${dt(String(x.dia).slice(0, 10))}${x.interlocutor ? ` com ${esc(x.interlocutor)}` : ""} · <span class="badge ${cl}">${st}</span></p>
-    ${leitura}
+    <h1>${esc(x.artista)}</h1><p class="sub">${x.fonte === "whatsapp" ? "Conversa de WhatsApp de" : "Reunião de"} ${dt(String(x.dia).slice(0, 10))}${x.interlocutor ? ` com ${esc(x.interlocutor)}` : ""} · <span class="badge ${cl}">${st}</span></p>
+    ${alerta}${leitura}
     <div class="card" data-reun="${esc(x.id)}"><h3 style="margin-top:0">${ap ? "Aprovado" : "Sua decisão"}</h3>
       <div class="fgrid"><label class="fcampo"><b>Etapa no CRM</b><select id="rcEtapa"${dis}><option value="">Escolha</option>${R.ETAPAS.map(([k, n, f]) => `<option value="${k}" title="${esc(f)}"${k === x.etapa_final ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       <label class="fcampo"><b>Data da próxima ação</b><input type="date" id="rcData" value="${esc(String(x.proxima_data || "").slice(0, 10))}"${dis}></label></div>
       <label class="fcampo"><b>Próxima ação</b><input id="rcAcao" maxlength="300" value="${esc(x.proxima_acao || "")}" placeholder="Ex.: mandar o documento do modelo econômico"${dis}></label>
       <label class="fcampo"><b>Motivo (se perdido ou pausado)</b><input id="rcMotivo" maxlength="300" value="${esc(x.motivo_perda || "")}" placeholder="Ex.: agenda cheia até abril"${dis}></label>
+      ${fp.length ? `<label class="fcampo"><b>Alinhado com o time (quem e quando)</b><input id="rcAlinhado" maxlength="300" value="${esc(x.alinhado || "")}" placeholder="Ex.: Thales, 18/12, por WhatsApp: liberou a passagem"${dis}></label>` : ""}
       <label class="fcampo"><b>Notas (opcional)</b><textarea id="rcNotas" rows="3" maxlength="2000"${dis}>${esc(x.notas || "")}</textarea></label>
       <p class="muted" style="font-size:12px">${R.ETAPAS.map(([, n, f]) => `<b>${esc(n)}</b>: ${esc(f)}`).join(" · ")}</p>
       <div class="barra-acoes">${ap ? `<button class="btn sm" data-reun-salvar="lida">Reabrir para mudar</button>`
@@ -6680,7 +6689,9 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       const el = t.closest("[data-reun-criar]"), art = $("#rcArt"), tr = $("#rcTr"), dia = $("#rcDia");
       if (!art.value.trim()) { marcar(art); diz($("#rcErr"), "Escreva o nome do artista."); return; }
       if (tr.value.trim().length < 50) { marcar(tr); diz($("#rcErr"), "Cole a transcrição inteira (ela está muito curta)."); return; }
-      await acao(el, async () => { await api.criarReuniao({ artista: art.value, dia: dia.value, interlocutor: $("#rcCom").value.trim(), transcricao: tr.value }); S.reun = await api.reunioes().catch(() => undefined); render(); },
+      // Conversa do WhatsApp colada ou enviada: limpa data, hora, avisos e contatos antes de sair do navegador.
+      const zap = window.TQReunioes.limparWhatsApp(tr.value), fonte = zap.ehWhatsApp ? "whatsapp" : $("#rcFonte").value;
+      await acao(el, async () => { await api.criarReuniao({ artista: art.value, dia: dia.value, interlocutor: $("#rcCom").value.trim(), fonte, transcricao: zap.texto }); S.reun = await api.reunioes().catch(() => undefined); render(); },
         { espera: "Enviando…", ok: "Enviada: a leitura chega em até 10 minutos.", st: "#rcErr" });
       return;
     }
@@ -6693,7 +6704,9 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     const rSal = t.closest("[data-reun-salvar]"); if (rSal) {
       const card = rSal.closest("[data-reun]"), st = rSal.dataset.reunSalvar, err = card.querySelector(".err");
-      const m = { status: st, etapa_final: $("#rcEtapa").value || null, proxima_acao: $("#rcAcao").value.trim() || null, proxima_data: $("#rcData").value || null, motivo_perda: $("#rcMotivo").value.trim() || null, notas: $("#rcNotas").value.trim() || null };
+      const m = { status: st, etapa_final: $("#rcEtapa").value || null, proxima_acao: $("#rcAcao").value.trim() || null, proxima_data: $("#rcData").value || null, motivo_perda: $("#rcMotivo").value.trim() || null, notas: $("#rcNotas").value.trim() || null, ...($("#rcAlinhado") ? { alinhado: $("#rcAlinhado").value.trim() || null } : {}) };
+      const xr = (S.reun || []).find?.((y) => y.id === card.dataset.reun);
+      if (st === "aprovada" && window.TQReunioes.precisaAlinhar(xr?.leitura, m.etapa_final) && !m.alinhado) { marcar($("#rcAlinhado")); diz(err, "Acordo fora do padrão: alinhe com o time e escreva com quem antes de fechar."); return; }
       if (st === "aprovada" && !m.etapa_final) { marcar($("#rcEtapa")); diz(err, "Escolha a etapa antes de aprovar."); return; }
       if (st === "aprovada" && ["perdido", "pausado"].includes(m.etapa_final) && !m.motivo_perda) { marcar($("#rcMotivo")); diz(err, "Escreva o motivo (perdido ou pausado)."); return; }
       const dados = st === "lida" && card.querySelector("#rcEtapa").disabled ? { status: "lida" } : st === "nova" ? { status: "aguardando" } : m;
@@ -6869,6 +6882,16 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
     if ((ev.target.id === "ctEv" || ev.target.id === "ctConta") && ctVarias() && !S.cPrep && ($("#ctEv")?.value === "__varias" || S.cPre?.ev === "__varias")) { S.cPre = { ev: $("#ctEv").value, conta: $("#ctConta").value }; const mod = $("#ctMod")?.value; render(); if (mod && $("#ctMod")) $("#ctMod").value = mod; return; }
     if (ev.target.id === "reunF") { S.reunF = ev.target.value; render(); $("#reunF")?.focus(); return; }
+    // Conversa exportada do WhatsApp (.txt): lê no navegador, limpa e coloca na caixa para a Isa conferir antes de enviar.
+    if (ev.target.id === "rcArq") {
+      const f = ev.target.files?.[0]; if (!f) return;
+      if (f.size > 3e6) { diz($("#rcErr"), "Arquivo grande demais (até 3 MB). Exporte \"Sem mídia\"."); return; }
+      if (/\.zip$/i.test(f.name)) { diz($("#rcErr"), "Veio um .zip: abra o arquivo e envie o .txt que está dentro."); return; }
+      const z = window.TQReunioes.limparWhatsApp(await f.text());
+      $("#rcTr").value = z.texto.slice(0, 200000); if (z.ehWhatsApp) $("#rcFonte").value = "whatsapp";
+      diz($("#rcErr"), z.ehWhatsApp ? `✓ ${z.mensagens} mensagens lidas. Data, hora, telefones e e-mails saíram. Confira e clique em Enviar para leitura.` : "Não parece uma conversa exportada do WhatsApp: confira o texto antes de enviar.");
+      return;
+    }
     if (ev.target.id === "excDia") {
       const alvo = S.excAberto, dia = ev.target.value, c = alvo && contextoDisp(alvo); if (!c) return;
       const livre = dia && livreNo(situacaoDia(c.linhas.find((x) => x.dia === dia), c.sem, dia));

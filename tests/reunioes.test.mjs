@@ -85,3 +85,27 @@ ok(n1.status === 'aguardando' && n1.leitura === null && n1.tentativas === 0, 'no
 const [d1] = (await q(`select id from reunioes_comerciais where artista = 'Dani Black'`)).rows.map((x) => x.id);
 ok(!!(await apaga(isa, d1)) && (await apaga(adm, d1)) === null, 'só quem registrou (ou a administração) apaga');
 ok((await apaga(isa, m1)) === null, 'quem registrou apaga a que não está aprovada');
+
+// --- v48: conversa de WhatsApp e trava de acordo fora do padrão (Thales e Isa, 18/12/2026) ---
+{
+  const z = R.limparWhatsApp('[18/12/2026, 15:29:10] Isa: oi, tudo bem?\n[18/12/2026, 15:30:00] +55 11 91234-5678: tudo! queria cachê fixo de 3 mil\ne passagem pra banda\n18/12/2026 15:31 - Isa: <Mídia oculta>\n18/12/2026 15:32 - Isa: vou ver com o time');
+  ok(z.ehWhatsApp && z.mensagens === 4, 'reconhece conversa exportada (iPhone e Android)');
+  ok(!/91234|15:29|Mídia oculta/.test(z.texto) && /\[telefone\]: tudo!/.test(z.texto) && /passagem pra banda/.test(z.texto), 'tira hora, telefone e mídia; mantém mensagem de várias linhas');
+  ok(!R.limparWhatsApp('Reunião com a banda sobre datas de março e o modelo econômico.').ehWhatsApp, 'texto comum não vira WhatsApp');
+  const fp = R.porRegras(z.texto).fora_do_padrao.map((x) => x.ponto);
+  ok(fp.includes('Cachê fixo ou garantia mínima') && fp.includes('Custos que o Tranquilo não cobre'), `regras acham cachê fixo e passagem (veio ${fp})`);
+  ok(R.porRegras('Conversamos sobre o modelo, divisão da bilheteria normal, voz e violão, datas em março. Vou mandar o documento.').fora_do_padrao.length === 0, 'conversa dentro do padrão não acusa nada');
+  ok(R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'ganho_comercial') && !R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'interessado') && !R.precisaAlinhar({ fora_do_padrao: [] }, 'contrato_assinado'), 'trava só ao fechar com ponto fora do padrão');
+  const n = R.normalizar({ etapa: 'iniciado', fora_do_padrao: [{ ponto: 'Cachê fixo', trecho: 'me liga 11 91234-5678' }, { trecho: 'sem ponto' }, 'lixo'] }, 'ia');
+  ok(n.fora_do_padrao.length === 1 && /\[telefone\]/.test(n.fora_do_padrao[0].trecho), 'limpa o que a IA devolve e mascara contato');
+  ok(R.ESQUEMA.required.includes('fora_do_padrao'), 'a IA sempre devolve a lista (mesmo vazia)');
+
+  const [m2] = (await como(isa, () => q(`insert into reunioes_comerciais (artista, transcricao, fonte) values ('Trava', repeat('conversa de whatsapp ', 5), 'whatsapp') returning id`))).rows.map((x) => x.id);
+  ok(!!m2, 'Agenda registra conversa de WhatsApp');
+  await q(`update reunioes_comerciais set leitura = '{"etapa":"ganho_comercial","fora_do_padrao":[{"ponto":"Cachê fixo","trecho":"x"}]}', status = 'lida', lida_em = now() where id = $1`, [m2]);
+  const muda2 = (sets) => tenta(() => como(isa, async () => { const r = await q(`update reunioes_comerciais set ${sets} where id = $1 returning id`, [m2]); if (!r.rows.length) throw new Error('nenhuma linha'); }));
+  ok(/fora do padrão/i.test(String(await muda2(`status = 'aprovada', etapa_final = 'ganho_comercial'`))), 'banco trava fechar acordo fora do padrão sem alinhamento');
+  ok((await muda2(`status = 'aprovada', etapa_final = 'interessado'`)) === null, 'etapas antes do fechamento não travam');
+  ok((await muda2(`status = 'lida'`)) === null && (await muda2(`status = 'aprovada', etapa_final = 'ganho_comercial', alinhado = 'Thales, 18/12'`)) === null, 'com o alinhamento registrado, fecha');
+  ok(!!(await tenta(() => como(isa, () => q(`insert into reunioes_comerciais (artista, transcricao, fonte) values ('X', repeat('a', 60), 'email')`)))), 'fonte só reunião ou WhatsApp');
+}
