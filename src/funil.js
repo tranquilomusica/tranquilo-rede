@@ -202,8 +202,141 @@
     ${passados ? `<p class="muted" style="font-size:13px;margin-top:14px">${passados} ${passados === 1 ? "show da leitura já passou e saiu" : "shows da leitura já passaram e saíram"} da lista.</p>` : ""}`;
   }
 
-  function tela(P, { metas = {}, taxa = 0.5, meses = 4 } = {}) {
+  // ---------- trimestre e funil de artistas (reunião com o Thales, 17/12/2026) ----------
+  // Visão trimestral para dar visibilidade ao Bruno e ao Gui; funil de artistas separado do funil de eventos; e a conta de
+  // trás para frente: para bater a meta, quantos artistas fechar e quantos abordar. Mede etapas, não pessoas.
+  const triDe = (m) => `${m.slice(0, 4)}-T${Math.floor((+m.slice(5, 7) - 1) / 3) + 1}`;
+  const mesesDoTri = (t) => [1, 2, 3].map((i) => `${t.slice(0, 4)}-${String((+t.slice(6) - 1) * 3 + i).padStart(2, "0")}`);
+  const nomeTri = (t) => `${t.slice(6)}º trimestre de ${t.slice(0, 4)}`;
+  const fimDoTriSeguinte = (m) => { const ult = mesesDoTri(triDe(m))[2]; return mesMais(ult, 3); };
+
+  // Soma dos três meses. A falta é mês a mês (sobra de um mês não cobre outro) e só nos meses com meta.
+  function trimestre(datas, tri, hoje, { metas = {}, taxa = 0.5 } = {}) {
+    const meses = mesesDoTri(tri).map((m) => resumo(datas, m, hoje, { meta: metas[m] ?? null, taxa }));
+    const comMeta = meses.filter((r) => r.meta != null), s = (k) => meses.reduce((t, r) => t + r[k], 0);
+    const meta = comMeta.length ? comMeta.reduce((t, r) => t + r.meta, 0) : null;
+    const garantidos = s("garantidos"), projecao = s("projecao");
+    const falta = meta == null ? null : comMeta.reduce((t, r) => t + r.falta, 0);
+    const deficit = meta == null ? null : comMeta.reduce((t, r) => t + r.deficit, 0);
+    let sinal = "sem_meta";
+    if (meta != null) sinal = !falta ? "verde" : comMeta.every((r) => r.projecao >= r.meta) ? "amarelo" : "vermelho";
+    return { tri, nome: nomeTri(tri), meses, meta, mesesComMeta: comMeta.length, garantidos, projecao, emJogo: meses.reduce((t, r) => t + r.emJogo.length, 0), dentro: s("dentro"), fora: s("fora"), falta, deficit, sinal, taxa };
+  }
+
+  // Funil de artistas a partir das propostas do Notion: cada artista fica na melhor etapa que alcançou nas datas futuras.
+  // "Ainda não abordados" = lista de prospecção sem proposta. Iniciado x Interessado e Contrato assinado não estão no Notion:
+  // vêm das reuniões aprovadas e dos contratos no portal (Artistas › Reuniões comerciais; Contratos e documentos).
+  const ETAPAS_ART = [
+    ["nao_iniciado", "Ainda não abordados", "", "Na lista de prospecção e sem proposta no Notion."],
+    ["em_conversa", "Em conversa", "", "Têm proposta em negociação e ainda não confirmaram data (iniciados e interessados)."],
+    ["ganho", "Ganho comercial", "b-good", "Confirmaram pelo menos uma data (artista confirmou no Notion)."],
+    ["parado", "Parados ou não seguem", "b-crit", "Todas as propostas futuras estão travadas ou marcadas como Não segue."],
+  ];
+  const ORDEM_ART = { parado: 1, em_conversa: 2, ganho: 3 };
+  function etapaArtistaDaData(k) {
+    if (["confirmado", "so_artista"].includes(k)) return "ganho";
+    if (["negociacao", "so_casa"].includes(k)) return "em_conversa";
+    if (["travado", "nao_segue"].includes(k)) return "parado";
+    return null; // realizado, cancelado, remarcado, vencido: fora do funil de artistas daqui para frente
+  }
+  function funilArtistas(P, { de = null, ate = null } = {}) {
+    const hoje = P.hoje, por = new Map();
+    for (const e of P.funil || []) {
+      if (e.d < (de || hoje) || (ate && e.d > ate)) continue;
+      const k = etapa(e, hoje), ea = k && etapaArtistaDaData(k);
+      if (!ea) continue;
+      for (const nome of e.a || []) {
+        const n = norm(nome); if (!n) continue;
+        const x = por.get(n) || { nome, etapa: ea, datas: 0 };
+        if (ORDEM_ART[ea] > ORDEM_ART[x.etapa]) x.etapa = ea;
+        if (ea !== "parado") x.datas++;
+        por.set(n, x);
+      }
+    }
+    const lista = [...por.values()];
+    const naLista = (P.prospeccao?.artistas || []).filter((a) => { const k = norm(a.n); return ![...por.keys()].some((f) => f === k || (" " + f + " ").includes(" " + k + " ")); });
+    const grupos = Object.fromEntries(ETAPAS_ART.map(([k]) => [k, []]));
+    for (const x of lista) grupos[x.etapa].push(x.nome);
+    grupos.nao_iniciado = naLista.map((a) => a.n);
+    for (const k in grupos) grupos[k].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    return grupos;
+  }
+
+  // Histórico de conversão de artistas (meses fechados): de quem teve proposta no mês, quantos fizeram pelo menos uma data;
+  // e quantas datas cada artista que fez show fez por trimestre. É referência para a calculadora, não promessa.
+  function historicoArtistas(datas, hoje, meses = 6) {
+    const atual = hoje.slice(0, 7), ini = mesMais(atual, -meses);
+    const tiveram = new Set(), fizeram = new Map();
+    for (const e of datas) {
+      const m = e.d.slice(0, 7); if (m < ini || m >= atual) continue;
+      const k = etapa(e, hoje); if (!k) continue;
+      for (const nome of e.a || []) {
+        const n = norm(nome); if (!n) continue;
+        tiveram.add(n);
+        if (k === "realizado" || k === "sem_baixa") fizeram.set(n, (fizeram.get(n) || 0) + 1);
+      }
+    }
+    const nDatas = [...fizeram.values()].reduce((t, v) => t + v, 0);
+    return { artistas: tiveram.size, fizeram: fizeram.size, conversao: tiveram.size ? fizeram.size / tiveram.size : null, datasPorTri: fizeram.size ? nDatas / fizeram.size / (meses / 3) : null, meses };
+  }
+
+  // Quanto prospectar para o trimestre: faltam X datas ÷ datas por artista = artistas a fechar; os em conversa rendem
+  // uma parte; o resto sai de artistas novos, abordados na proporção da conversão.
+  function calculadora(t, { emConversa = 0, naLista = 0, datasPorArtista = 3, conversao = 0.4 } = {}) {
+    if (t.falta == null) return null;
+    const fechar = Math.ceil(t.falta / (datasPorArtista || 1));
+    const rendem = Math.round(emConversa * conversao);
+    const faltaFechar = Math.max(0, fechar - rendem);
+    const abordar = Math.ceil(faltaFechar / (conversao || 1));
+    return { falta: t.falta, fechar, emConversa, rendem, faltaFechar, abordar, naLista, sobraLista: naLista - abordar };
+  }
+
+  function cartaoTri(t) {
+    const [cor, txt] = SINAL[t.sinal], meta = t.meta;
+    const larg = (v) => (meta ? Math.min(100, (v / meta) * 100) : 0);
+    const linha = (r) => `<li><b>${esc(maiuscula(MESES[+r.mes.slice(5) - 1]))}</b>: ${r.garantidos} garantidos${r.meta != null ? ` de ${r.meta}` : " (sem meta)"} · projeção ${r.projecao} · ${r.emJogo.length} em jogo</li>`;
+    return `<div class="card funil-mes funil-tri"><div class="row"><b>${esc(maiuscula(t.nome))}</b><span class="badge ${cor}">${txt}</span></div>
+      <div class="funil-num"><span class="v">${t.garantidos}</span><span class="muted"> garantidos${meta != null ? ` de ${meta}` : ""} · projeção ${t.projecao}</span></div>
+      ${meta != null ? `<div class="progress funil-barra" title="garantidos ${t.garantidos} · projeção ${t.projecao} · meta ${meta}"><i style="width:${larg(t.garantidos)}%"></i><i class="proj" style="width:${Math.max(0, larg(t.projecao) - larg(t.garantidos))}%"></i></div>` : ""}
+      <ul class="funil-leitura">${t.meses.map(linha).join("")}
+        ${meta != null ? `<li>Faltam <b>${t.falta}</b> para a meta${t.mesesComMeta < 3 ? ` (${t.mesesComMeta} de 3 meses com meta)` : ""}${t.deficit ? ` · <b>faltam ${t.deficit} datas no funil</b>` : " · o funil cobre"}</li>` : ""}
+      </ul></div>`;
+  }
+
+  function blocoArtistas(P, tris, { datasPorArtista, conversao, histA }) {
+    const g = funilArtistas(P), total = ETAPAS_ART.reduce((t, [k]) => t + (k === "nao_iniciado" ? 0 : g[k].length), 0);
+    const etapas = ETAPAS_ART.map(([k, t, c, d]) => `<details class="funil-et" data-funil-art="${k}"><summary title="${esc(d + (g[k].length ? "\n" + g[k].join(", ") : ""))}"><span class="badge ${c}">${esc(t)} · ${g[k].length}</span></summary>
+      <div class="muted" style="font-size:13px;margin:8px 0 4px">${esc(d)}</div><div style="font-size:14px">${g[k].map(esc).join(" · ") || '<span class="muted">ninguém</span>'}</div></details>`).join("");
+    const calc = tris.filter((t) => t.falta != null).map((t) => {
+      const [de, ate] = [t.meses[0].mes + "-01", t.meses[2].mes + "-31"];
+      const ga = funilArtistas(P, { de: de > P.hoje ? de : P.hoje, ate });
+      const c = calculadora(t, { emConversa: ga.em_conversa.length, naLista: g.nao_iniciado.length, datasPorArtista, conversao });
+      if (!c.falta) return `<div class="card"><b>${esc(maiuscula(t.nome))}</b><p style="margin:6px 0 0">Meta garantida: nenhum artista a mais precisa fechar.</p></div>`;
+      return `<div class="card funil-calc" data-funil-calc="${t.tri}"><b>${esc(maiuscula(t.nome))}</b>
+        <ol class="funil-leitura">
+          <li>Faltam <b>${c.falta}</b> datas para a meta.</li>
+          <li>Com ${String(datasPorArtista).replace(".", ",")} datas por artista no trimestre, são <b>${c.fechar} artistas</b> fechando.</li>
+          <li>${c.emConversa} ${c.emConversa === 1 ? "artista está" : "artistas estão"} em conversa para essas datas: com ${pct(conversao)} de conversão, uns <b>${c.rendem}</b> devem fechar.</li>
+          <li>${c.faltaFechar ? `Faltam <b>${c.faltaFechar}</b> artistas: abordar <b>${c.abordar} artistas novos</b> (com ${pct(conversao)} de conversão).` : "Os artistas em conversa já cobrem: o foco é fechar com eles."}</li>
+          ${c.faltaFechar ? `<li>${c.sobraLista >= 0 ? `A lista de prospecção tem ${c.naLista} ainda não abordados: dá conta.` : `<b>A lista de prospecção tem só ${c.naLista}</b>: faltam ${-c.sobraLista} nomes novos para abordar.`}</li>` : ""}
+        </ol></div>`;
+    }).join("");
+    const ref = histA.artistas ? `Nos últimos ${histA.meses} meses, ${histA.fizeram} de ${histA.artistas} artistas com proposta fizeram pelo menos uma data (${pct(histA.conversao)})${histA.datasPorTri ? `, e quem fez show fez em média ${histA.datasPorTri.toFixed(1).replace(".", ",")} datas por trimestre` : ""}. Isso conta só quem já chegou ao calendário: a conversão de quem ainda está em conversa é menor, por isso o padrão fica entre 20% e 60%.` : "Ainda não há histórico suficiente de artistas com proposta: use os valores como estimativa.";
+    const opt = (vals, atual, f) => vals.map((v) => `<option value="${v}"${Math.abs(v - atual) < 0.001 ? " selected" : ""}>${f(v)}</option>`).join("");
+    return `<h2>Funil de artistas</h2><p class="sub">Separado do funil de eventos: em que etapa está cada artista, pela melhor proposta futura no Notion. Passe o mouse ou clique para ver quem. ${total} ${total === 1 ? "artista com proposta" : "artistas com proposta"} daqui para frente, mais ${g.nao_iniciado.length} na lista de prospecção.</p>
+    <div class="card"><div class="funil-etapas">${etapas}</div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">Iniciado x Interessado (quem leu o modelo econômico e quer seguir) e Contrato assinado não estão no Notion: ficam nas reuniões aprovadas e nos contratos do portal (Artistas › Reuniões comerciais; Contratos e documentos).</p></div>
+    <h2>Quantos artistas prospectar</h2><p class="sub">A conta de trás para frente, por trimestre: o que falta para a meta vira artistas a fechar e artistas a abordar. ${esc(ref)}</p>
+    <div class="filters">
+      <label class="fcampo"><b>Datas por artista no trimestre</b><select id="funilDpa">${opt([1, 2, 3, 4, 5, 6, 8], datasPorArtista, String)}</select></label>
+      <label class="fcampo"><b>Conversão de artista em conversa</b><select id="funilConvArt">${opt([0.2, 0.3, 0.4, 0.5, 0.6], conversao, pct)}</select></label>
+    </div>
+    <div class="grid g2">${calc || '<p class="muted">Defina a meta dos meses acima para ver a conta.</p>'}</div>`;
+  }
+
+  function tela(P, { metas = {}, taxa = 0.5, meses = 4, visao = "mes", datasPorArtista = null, conversaoArtista = null } = {}) {
     const hoje = P.hoje, datas = P.funil || [];
+    if (visao === "trimestre") { const fim = fimDoTriSeguinte(hoje.slice(0, 7)); meses = 0; for (let m = hoje.slice(0, 7); m < fim && meses < 8; m = mesMais(m, 1)) meses++; }
     const temNegociacao = datas.some((e) => e.sa || e.lc || e.pc);
     const lista = Array.from({ length: meses }, (_, i) => mesMais(hoje.slice(0, 7), i));
     const rs = lista.map((m) => resumo(datas, m, hoje, { meta: metas[m] ?? null, taxa }));
@@ -211,17 +344,23 @@
     const media = comTaxa.length ? comTaxa.slice(-3).reduce((s, h) => s + h.taxa, 0) / Math.min(3, comTaxa.length) : null;
     const semBaixa = datas.filter((e) => etapa(e, hoje) === "sem_baixa");
     const tri = rs.filter((r) => r.meta != null), soma = (k) => tri.reduce((s, r) => s + r[k], 0);
+    const tris = [...new Set(lista.map(triDe))].map((t) => trimestre(datas, t, hoje, { metas, taxa }));
+    const histA = historicoArtistas(datas, hoje);
+    const dpa = datasPorArtista || (histA.datasPorTri ? Math.max(1, Math.round(histA.datasPorTri)) : 3);
+    const conv = conversaoArtista || (histA.conversao ? Math.min(0.6, Math.max(0.2, Math.round(histA.conversao * 10) / 10)) : 0.4);
     return `<div class="tag">Metas</div><h1>Funil de eventos</h1>
     <p class="sub">Quantas datas de cada mês já estão garantidas, quantas ainda estão em jogo e o que a negociação precisa render para bater a meta. Mede etapas, não pessoas. Atualiza com o Notion a cada publicação.</p>
     <p class="muted" style="font-size:13px;margin-top:-6px">Dados do Notion de <b>${esc(quando(P.geradoEm))}</b> · ${esc(P.fonte || "")}. A agenda pública é conferida com o Notion a cada atualização (9h, 12h, 15h, 18h, 3h e 6h).</p>
     ${semBaixa.length ? `<div class="alert warn"><b>${semBaixa.length} ${semBaixa.length === 1 ? "data passou" : "datas passaram"} sem baixa no Notion</b>Contam como garantidas (data e local estavam confirmados), mas o status ainda não diz se aconteceu: ${semBaixa.map((e) => `<a href="#" data-ev="${esc(e.id)}">${ddmm(e.d)} · ${esc(e.c || "")}${e.a?.length ? " · " + esc(e.a[0]) : ""}</a>`).join(", ")}. Mude para Realizado ou Cancelado no Notion.</div>` : ""}
     ${temNegociacao ? "" : `<div class="alert warn"><b>Sem os campos de negociação</b>Esta versão foi gerada a partir do retrato do Notion, que não traz situação artística, liberação e posição da casa. Tudo o que não está confirmado aparece como "em negociação" até a próxima atualização pela API.</div>`}
     <div class="filters">
+      <label class="fcampo"><b>Ver por</b><select id="funilVisao"><option value="mes"${visao === "trimestre" ? "" : " selected"}>Mês</option><option value="trimestre"${visao === "trimestre" ? " selected" : ""}>Trimestre</option></select></label>
       <label class="fcampo"><b>Conversão esperada da negociação</b><select id="funilTaxa">${[0.3, 0.4, 0.5, 0.6, 0.7].map((t) => `<option value="${t}"${Math.abs(t - taxa) < 0.001 ? " selected" : ""}>${pct(t)}</option>`).join("")}</select></label>
       ${lista.map((m) => `<label class="fcampo"><b>Meta de ${esc(MESES[+m.slice(5) - 1])}</b><input class="funilMeta" data-mes="${m}" type="number" min="0" step="1" inputmode="numeric" value="${metas[m] ?? ""}" placeholder="sem meta" style="width:110px"></label>`).join("")}
     </div>
     ${tri.length > 1 ? `<div class="stats">${[[soma("garantidos"), "garantidos nos meses com meta", `de ${soma("meta")}`], [soma("projecao"), "projeção somada", `com ${pct(taxa)} de conversão`], [soma("fora"), "datas que só saem com exceção ao prazo", `regra de ${PRAZO_APRESENTA} dias`], [soma("deficit"), "datas que faltam no funil", "para a meta com essa conversão"]].map(([v, l, d]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}</div><div class="d">${d}</div></div>`).join("")}</div>` : ""}
-    <div class="grid g2">${rs.map(cartao).join("")}</div>
+    <div class="grid g2">${visao === "trimestre" ? tris.map(cartaoTri).join("") : rs.map(cartao).join("")}</div>
+    ${blocoArtistas(P, tris, { datasPorArtista: dpa, conversao: conv, histA })}
     <h2>O que destrava cada mês</h2><p class="sub">Datas a um passo de virar garantidas, agrupadas por quem precisa responder. Clique na data para abrir a ficha.</p>
     <div class="grid g2">${rs.map(destrava).join("")}</div>
     <h2>Datas em jogo</h2><p class="sub">Tudo o que ainda não está confirmado, por mês. Clique para abrir a ficha.</p>
@@ -231,5 +370,5 @@
     <p class="muted" style="font-size:13px;margin-top:14px">Como contamos: <b>garantido</b> = realizado, passou sem baixa ou confirmado (status operacional no Notion, ou artista confirmou e a casa liberou ou fechou). <b>Em jogo</b> = artista ou casa pendente, ou em negociação. Datas do calendário do Apresenta a menos de ${PRAZO_APRESENTA} dias só saem com exceção ao prazo e não entram na projeção. <b>Projeção</b> = garantidos + datas em jogo dentro do prazo × conversão. <b>Prazo da oferta</b> = dia 20 do segundo mês anterior. Cancelados e remarcados não contam para a meta e ficam à parte. As metas digitadas aqui ficam só neste navegador.</p>`;
   }
 
-  g.TQFunil = { ETAPAS, etapa, resumo, historico, prazoOferta, lerMetas, mesMais, tela, telaProspeccao, telaPreocupacao, destrava, PRAZO_APRESENTA };
+  g.TQFunil = { ETAPAS, ETAPAS_ART, etapa, trimestre, triDe, funilArtistas, historicoArtistas, calculadora, resumo, historico, prazoOferta, lerMetas, mesMais, tela, telaProspeccao, telaPreocupacao, destrava, PRAZO_APRESENTA };
 })(typeof window !== "undefined" ? window : globalThis);

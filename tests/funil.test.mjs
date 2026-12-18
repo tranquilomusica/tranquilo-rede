@@ -154,3 +154,47 @@ const htE = F.tela({ hoje: '2026-12-17', geradoEm: '2026-12-17T15:00:00Z', fonte
 ok(/data-funil-etapa="2027-01\|confirmado"[^]*?12\/01 · Florianópolis · Casa A · Marcelo Tofani[^]*?13\/01 · Porto Alegre/.test(htE) && /data-ev="c1"/.test(htE), 'etapa "Confirmado" abre as datas dela, clicáveis');
 ok(/title="12\/01 · Florianópolis · Casa A · Marcelo Tofani\n13\/01/.test(htE), 'passar o mouse na etapa mostra as datas');
 ok(/data-funil-etapa="2027-01\|cancelado"[^]*?10\/01 · Brasília · sem casa/.test(htE), 'cancelados também listados');
+
+// ---------- trimestre, funil de artistas e "quantos prospectar" (reunião com o Thales, 17/12/2026) ----------
+{
+  const h = '2026-12-18';
+  ok(F.triDe('2027-02') === '2027-T1' && F.triDe('2026-12') === '2026-T4', 'trimestre do mês');
+  const ds = [
+    { id: 'j1', d: '2027-01-10', s: 'Vendas abertas', a: ['Ana'] },
+    { id: 'j2', d: '2027-01-20', s: 'Avaliando viabilidade', sa: 'Em negociação', a: ['Bia'] },
+    { id: 'f1', d: '2027-02-10', s: 'Avaliando viabilidade', sa: 'Confirmada pelo artista', lc: 'A confirmar', a: ['Caio'] },
+    { id: 'f2', d: '2027-02-11', s: 'Avaliando viabilidade', sa: 'Não segue', a: ['Duda'] },
+    { id: 'm1', d: '2027-03-05', s: 'Avaliando viabilidade', sa: 'Em negociação', a: ['Ana'] },
+    // histórico: 3 artistas com proposta em outubro/novembro, 2 fizeram show (Ana 2 datas, Bia 1)
+    { id: 'o1', d: '2026-10-05', s: 'Realizado', a: ['Ana'] }, { id: 'o2', d: '2026-11-05', s: 'Realizado', a: ['Ana'] },
+    { id: 'o3', d: '2026-11-06', s: 'Realizado', a: ['Bia'] }, { id: 'o4', d: '2026-11-07', s: 'Cancelado', a: ['Eva'] },
+  ];
+  const t = F.trimestre(ds, '2027-T1', h, { metas: { '2027-01': 10, '2027-02': 10, '2027-03': 10 }, taxa: 0.5 });
+  ok(t.meta === 30 && t.garantidos === 1, `1º tri: meta 30, 1 garantido (veio ${t.meta}/${t.garantidos})`);
+  ok(t.falta === 29, `falta é a soma mês a mês (veio ${t.falta})`);
+  const t2 = F.trimestre([...ds, ...Array.from({ length: 12 }, (_, i) => ({ id: 'x' + i, d: '2027-01-0' + (1 + (i % 9)), s: 'Data confirmada' }))], '2027-T1', h, { metas: { '2027-01': 10, '2027-02': 1 } });
+  ok(t2.falta === 1, `sobra de janeiro não cobre fevereiro (veio ${t2.falta})`);
+  ok(t2.mesesComMeta === 2, 'conta quantos meses têm meta');
+
+  const P = { hoje: h, funil: ds, prospeccao: { artistas: [{ n: 'Ana' }, { n: 'Fê' }, { n: 'Gil' }] } };
+  const g = F.funilArtistas(P);
+  ok(g.ganho.join() === 'Ana,Caio', `ganho comercial = confirmou alguma data (veio ${g.ganho})`);
+  ok(g.em_conversa.join() === 'Bia', `em conversa = proposta sem confirmação (veio ${g.em_conversa})`);
+  ok(g.parado.join() === 'Duda', 'não segue fica parado');
+  ok(g.nao_iniciado.join() === 'Fê,Gil', `não abordados = lista de prospecção sem proposta (veio ${g.nao_iniciado})`);
+  ok(F.funilArtistas(P, { de: '2027-03-01', ate: '2027-03-31' }).em_conversa.join() === 'Ana', 'janela de datas: Ana está em conversa em março');
+
+  const hi = F.historicoArtistas(ds, h);
+  ok(hi.artistas === 3 && hi.fizeram === 2, `histórico: 2 de 3 artistas fizeram show (veio ${hi.fizeram}/${hi.artistas})`);
+  ok(Math.abs(hi.datasPorTri - 0.75) < 1e-9, `datas por artista por trimestre = 3 datas ÷ 2 artistas ÷ 2 trimestres (veio ${hi.datasPorTri})`);
+
+  const c = F.calculadora({ falta: 120 }, { emConversa: 10, naLista: 30, datasPorArtista: 6, conversao: 0.4 });
+  ok(c.fechar === 20 && c.rendem === 4 && c.faltaFechar === 16 && c.abordar === 40, `120 datas ÷ 6 = 20 artistas; 4 dos em conversa; abordar 40 (veio ${c.fechar}/${c.rendem}/${c.faltaFechar}/${c.abordar})`);
+  ok(c.sobraLista === -10, 'lista de prospecção curta: faltam 10 nomes');
+  ok(F.calculadora({ falta: null }) === null, 'sem meta, sem conta');
+
+  const html = F.tela({ ...P, geradoEm: '2026-12-18T12:00:00Z', fonte: 'teste' }, { metas: { '2027-01': 10, '2027-02': 10, '2027-03': 10 }, visao: 'trimestre' });
+  ok(html.includes('1º trimestre de 2027') && html.includes('funil-tri'), 'visão por trimestre mostra o cartão do trimestre');
+  ok(html.includes('Funil de artistas') && html.includes('Quantos artistas prospectar') && html.includes('data-funil-calc="2027-T1"'), 'tela traz funil de artistas e a calculadora');
+  ok(!F.tela({ ...P, geradoEm: '2026-12-18T12:00:00Z' }, { metas: {} }).includes('funil-tri'), 'visão por mês continua o padrão');
+}

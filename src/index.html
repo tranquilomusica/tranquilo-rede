@@ -1488,7 +1488,9 @@ const TELAS = {
     if (!window.TQFunil || !P?.funil) return vazio("Funil ainda não disponível", "Aparece na próxima atualização do portal, que traz as etapas de negociação do Notion.");
     const metas = metasFunil(P);
     const taxa = Number(store.get("tq-funil-taxa")) || 0.5;
-    return TQFunil.tela(P, { metas, taxa });
+    // 18/12/2026 (reunião com o Thales): visão trimestral, funil de artistas e "quantos prospectar". Escolhas ficam neste navegador.
+    const visao = store.get("tq-funil-visao") === "trimestre" ? "trimestre" : "mes";
+    return TQFunil.tela(P, { metas, taxa, visao, datasPorArtista: Number(store.get("tq-funil-dpa")) || null, conversaoArtista: Number(store.get("tq-funil-conv-art")) || null });
   },
   // Prospecção de artistas (07/12/2026): ranking de potencial menos quem já está no funil (lógica em funil.js).
   preocupacao() {
@@ -1918,6 +1920,9 @@ function ligar() {
   on("#bq", "oninput", (e) => { S.bq = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { render(); const i = $("#bq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 200); });
   on("#acf", "onchange", (e) => { S.acf = e.target.value; render(); });
   on("#funilTaxa", "onchange", (e) => { store.set("tq-funil-taxa", e.target.value); render(); });
+  on("#funilVisao", "onchange", (e) => { store.set("tq-funil-visao", e.target.value); render(); });
+  on("#funilDpa", "onchange", (e) => { store.set("tq-funil-dpa", e.target.value); render(); });
+  on("#funilConvArt", "onchange", (e) => { store.set("tq-funil-conv-art", e.target.value); render(); });
   document.querySelectorAll(".funilMeta").forEach((el) => { el.onchange = () => {
     let m = {}; try { m = JSON.parse(store.get("tq-funil-metas") || "{}"); } catch { m = {}; }
     if (el.value === "") delete m[el.dataset.mes]; else m[el.dataset.mes] = Math.max(0, Math.round(+el.value));
