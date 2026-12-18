@@ -1,0 +1,40 @@
+name: Reuniões comerciais (leitura)
+
+# A cada 10 minutos: reuniões que a Agenda colou no portal ganham a leitura (etapa sugerida, próxima ação, o que faltou
+# perguntar). Com ANTHROPIC_API_KEY, a IA lê; sem, vai a leitura por regras. Quem aprova é a Isa, no portal.
+# O log só tem contagens. O resultado (sucesso/falha e horário) fica na branch rotina-reunioes.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ler-reunioes.yml', 'scripts/ler-reunioes.mjs', 'src/reunioes.js']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reunioes
+  cancel-in-progress: false
+
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/ler-reunioes.mjs
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Guardar resultado na branch rotina-reunioes
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cd /tmp/r
+          printf 'resultado %s\nevento %s\nem %s\n' "${{ job.status }}" "$GITHUB_EVENT_NAME" "$(date -u +%FT%TZ)" > resultado.txt
+          git init -q -b rotina-reunioes && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado da leitura das reuniões"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" rotina-reunioes

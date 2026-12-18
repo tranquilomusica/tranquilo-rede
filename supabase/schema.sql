@@ -4515,3 +4515,85 @@ drop policy if exists reemb_apagar on reembolsos;
 create policy reemb_apagar on reembolsos for delete using (represento(user_id) and status = 'enviado');
 revoke all on reembolsos from anon;
 grant select, insert, update, delete on reembolsos to authenticated;
+
+-- ============================================================================================================
+-- v46 (18/12/2026, ideia do Thales, MVP em homolog): reuniões comerciais com artistas. A Isa (Agenda) cola a transcrição;
+-- o leitor automático (scripts/ler-reunioes.mjs, GitHub Actions) lê com IA e sugere a etapa do CRM, a próxima ação e o que
+-- faltou perguntar. A Isa revisa e aprova: a etapa só conta no funil de artistas depois de aprovada por uma pessoa.
+-- Só a Agenda e a administração veem (a transcrição é conversa interna). A leitura (leitura, lida_em) só o leitor grava.
+-- Idempotente.
+-- ============================================================================================================
+create table if not exists reunioes_comerciais (
+  id uuid primary key default gen_random_uuid(),
+  criado_por uuid default auth.uid(),
+  criado_em timestamptz not null default now(),
+  dia date not null default current_date,
+  artista text not null check (length(trim(artista)) between 1 and 200),
+  artista_ref text check (artista_ref is null or length(artista_ref) <= 100),
+  interlocutor text check (interlocutor is null or length(interlocutor) <= 200),
+  transcricao text not null check (length(transcricao) between 50 and 200000),
+  status text not null default 'aguardando' check (status in ('aguardando', 'lida', 'erro', 'aprovada')),
+  tentativas int not null default 0,
+  leitura jsonb,
+  lida_em timestamptz,
+  etapa_final text check (etapa_final is null or etapa_final in ('nao_iniciado', 'iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado', 'perdido', 'pausado')),
+  proxima_acao text check (proxima_acao is null or length(proxima_acao) <= 300),
+  proxima_data date,
+  motivo_perda text check (motivo_perda is null or length(motivo_perda) <= 300),
+  notas text check (notas is null or length(notas) <= 2000),
+  aprovado_por uuid,
+  aprovado_em timestamptz
+);
+create index if not exists reunioes_com_status_idx on reunioes_comerciais (status, criado_em);
+create index if not exists reunioes_com_artista_idx on reunioes_comerciais (lower(artista), dia desc);
+
+create or replace function reuniao_carimbo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.criado_por := auth.uid(); new.criado_em := now(); new.status := 'aguardando'; new.tentativas := 0;
+    new.leitura := null; new.lida_em := null; new.aprovado_por := null; new.aprovado_em := null;
+    if new.dia > current_date + 1 then raise exception 'A reunião não pode ser no futuro.'; end if;
+    return new;
+  end if;
+  if new.criado_por is distinct from old.criado_por or new.criado_em <> old.criado_em then raise exception 'Quem registrou e quando não mudam.'; end if;
+  -- Pessoas (auth.uid() presente) não escrevem a leitura da IA; o leitor automático roda sem usuário.
+  if auth.uid() is not null then
+    if new.leitura is distinct from old.leitura or new.lida_em is distinct from old.lida_em or new.tentativas <> old.tentativas then
+      raise exception 'A leitura é do leitor automático. Para ler de novo, peça uma nova leitura.';
+    end if;
+    if new.status = 'erro' and old.status <> 'erro' then raise exception 'Status inválido.'; end if;
+    if new.status = 'lida' and old.status not in ('lida', 'aprovada') then raise exception 'A leitura é do leitor automático.'; end if;
+  end if;
+  if new.transcricao is distinct from old.transcricao then
+    if old.status = 'aprovada' then raise exception 'Reunião aprovada não muda a transcrição. Reabra antes.'; end if;
+    new.status := 'aguardando';
+  end if;
+  if new.status = 'aguardando' and (old.status <> 'aguardando' or new.transcricao is distinct from old.transcricao) and auth.uid() is not null then
+    new.leitura := null; new.lida_em := null; new.tentativas := 0;
+  end if;
+  if new.status = 'aprovada' then
+    if new.etapa_final is null then raise exception 'Escolha a etapa antes de aprovar.'; end if;
+    if new.etapa_final in ('perdido', 'pausado') and coalesce(trim(new.motivo_perda), '') = '' then raise exception 'Escreva o motivo (perdido ou pausado).'; end if;
+    if old.status <> 'aprovada' then new.aprovado_por := auth.uid(); new.aprovado_em := now();
+    else new.aprovado_por := old.aprovado_por; new.aprovado_em := old.aprovado_em; end if;
+  else
+    new.aprovado_por := null; new.aprovado_em := null;
+  end if;
+  return new;
+end $$;
+revoke all on function reuniao_carimbo() from public, anon, authenticated;
+drop trigger if exists trg_reuniao_carimbo on reunioes_comerciais;
+create trigger trg_reuniao_carimbo before insert or update on reunioes_comerciais for each row execute function reuniao_carimbo();
+
+alter table reunioes_comerciais enable row level security;
+drop policy if exists reun_ler on reunioes_comerciais;
+create policy reun_ler on reunioes_comerciais for select using (area_ok('agenda'));
+drop policy if exists reun_criar on reunioes_comerciais;
+create policy reun_criar on reunioes_comerciais for insert with check (area_ok('agenda'));
+drop policy if exists reun_mudar on reunioes_comerciais;
+create policy reun_mudar on reunioes_comerciais for update using (area_ok('agenda')) with check (area_ok('agenda'));
+drop policy if exists reun_apagar on reunioes_comerciais;
+create policy reun_apagar on reunioes_comerciais for delete using (area_ok('agenda') and status <> 'aprovada' and (criado_por = auth.uid() or eh_adm()));
+revoke all on reunioes_comerciais from anon;
+grant select, insert, update, delete on reunioes_comerciais to authenticated;

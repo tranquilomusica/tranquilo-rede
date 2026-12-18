@@ -163,6 +163,7 @@ const TQConta = (() => {
     const semEmail = (p) => /@sem-email\.tranquilo\.invalid$/.test(p?.email || "");
     const representados = () => { const p = euReal(); return p?.tipo === "empresario" ? (db.empArt || []).filter((x) => x.empresario_email === p.email).map((x) => x.artista) : []; };
     const exigeEquipe = () => { if (!["equipe", "adm"].includes(eu()?.tipo)) throw new Error("Sem permissão."); };
+    const exigeAgenda = () => { exigeEquipe(); const p = eu(); if (p.tipo !== "adm" && p.areas?.length && !p.areas.includes("agenda")) throw new Error("As reuniões comerciais são da Agenda (e da administração)."); };
     const campDemoVisiveis = (h) => { const p = eu(); if (["equipe", "adm"].includes(p?.tipo)) return h.campanhas || []; if (p?.tipo !== "casa") return [];
       const cv = db.conv?.[p.email], ks = [p.vinculo_nome, cv?.tipo === "casa" && cv.aceito_em && cv.vinculo_nome].filter(Boolean).map(TQCampanha.chaveCasa).filter(Boolean);
       return (h.campanhas || []).filter((c) => ks.includes(TQCampanha.chaveCasa(c.casa_ref))); };
@@ -556,6 +557,27 @@ const TQConta = (() => {
         const x = (db.reemb || []).find((y) => y.id === rid); if (!x || x.user_id !== quem() || x.status !== "enviado") throw new Error("Só dá para apagar o que ainda não foi decidido.");
         db.reemb = db.reemb.filter((y) => y !== x); gravar();
       },
+      // Reuniões comerciais (v46, homolog): no modo demonstração a leitura é a por regras, na hora (sem IA).
+      async reunioes() { exigeAgenda(); return [...(db.reun || [])].sort((a, b) => b.criado_em.localeCompare(a.criado_em)); },
+      async criarReuniao(d) {
+        exigeAgenda(); const tr = String(d.transcricao || "").trim();
+        if (!String(d.artista || "").trim()) throw new Error("Escreva o nome do artista.");
+        if (tr.length < 50) throw new Error("Cole a transcrição inteira (ela está muito curta).");
+        const L = window.TQReunioes.porRegras(tr);
+        (db.reun ||= []).push({ id: id(), criado_por: db.sessao, criado_em: agora(), dia: d.dia, artista: d.artista.trim(), interlocutor: d.interlocutor || null, transcricao: tr.slice(0, 200000), status: "lida", tentativas: 1, leitura: L, lida_em: agora(), etapa_final: L.etapa, proxima_acao: L.proxima_acao, proxima_data: null, motivo_perda: null, notas: null, aprovado_por: null, aprovado_em: null }); gravar();
+      },
+      async salvarReuniao(rid, m) {
+        exigeAgenda(); const x = (db.reun || []).find((y) => y.id === rid); if (!x) throw new Error("Reunião não encontrada.");
+        if (m.status === "aprovada" && !m.etapa_final) throw new Error("Escolha a etapa antes de aprovar.");
+        if (m.status === "aprovada" && ["perdido", "pausado"].includes(m.etapa_final) && !String(m.motivo_perda || "").trim()) throw new Error("Escreva o motivo (perdido ou pausado).");
+        if (m.status === "aguardando") { Object.assign(x, { status: "lida", leitura: window.TQReunioes.porRegras(x.transcricao), lida_em: agora() }); gravar(); return; }
+        const ap = m.status === "aprovada" ? (x.status === "aprovada" ? { aprovado_por: x.aprovado_por, aprovado_em: x.aprovado_em } : { aprovado_por: db.sessao, aprovado_em: agora() }) : { aprovado_por: null, aprovado_em: null };
+        Object.assign(x, m, ap); gravar();
+      },
+      async apagarReuniao(rid) {
+        exigeAgenda(); const x = (db.reun || []).find((y) => y.id === rid); if (!x || x.status === "aprovada") throw new Error("Reunião aprovada não se apaga. Reabra antes.");
+        db.reun = db.reun.filter((y) => y !== x); gravar();
+      },
       async arquivosTodos() { exigeEquipe(); return [...(db.arqs || [])].sort((a, b) => b.em.localeCompare(a.em)); },
       // Conferir o contrato assinado enviado (mesmas regras do banco, schema v28).
       async conferirContrato(cid, aceitar, motivo) {
@@ -885,6 +907,19 @@ const TQConta = (() => {
         const [x] = ok(await sb.from("reembolsos").delete().eq("id", rid).select("arquivo"));
         if (!x) throw new Error("Só dá para apagar o que ainda não foi decidido.");
         if (x.arquivo) await sb.storage.from("materiais").remove([x.arquivo]).catch(() => {});
+      },
+      // Reuniões comerciais (v46): o banco confere quem vê (Agenda e administração); a leitura vem do leitor automático.
+      async reunioes() { return ok(await sb.from("reunioes_comerciais").select("*").order("criado_em", { ascending: false }).limit(300)); },
+      async criarReuniao(d) {
+        ok(await sb.from("reunioes_comerciais").insert({ dia: d.dia, artista: String(d.artista || "").trim(), interlocutor: d.interlocutor || null, transcricao: String(d.transcricao || "").trim().slice(0, 200000) }));
+      },
+      async salvarReuniao(rid, m) {
+        const [x] = ok(await sb.from("reunioes_comerciais").update(m).eq("id", rid).select("id"));
+        if (!x) throw new Error("Sem permissão: as reuniões comerciais são da Agenda (e da administração).");
+      },
+      async apagarReuniao(rid) {
+        const [x] = ok(await sb.from("reunioes_comerciais").delete().eq("id", rid).select("id"));
+        if (!x) throw new Error("Só quem registrou apaga, e só antes de aprovar.");
       },
       async arquivosTodos() {
         const st = sb.storage.from("materiais"), out = [];
@@ -1217,7 +1252,7 @@ const TQConta = (() => {
   const GRUPOS_EQ = {
     g_hoje: ["Início", [["inicio", "Para você"], ["hoje", "Para você"], ["acompanhamento", "Acompanhamento"], ["feito", "Seu histórico"], ["evolucao", "Sua evolução"], ["geral", "A rede"], ["painel", "Painel da operação"], ["funil", "Funil de eventos"], ["operacao", "Operação"]]],
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
-    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
+    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["reunioes_com", "Reuniões comerciais"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"]]],
     g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["links_canal", "Links por canal"], ["demanda", "Demanda"]]],
@@ -1226,6 +1261,8 @@ const TQConta = (() => {
   // Fichas dos artistas (handoff, 01/12/2026): toda a equipe lê; CPF/RG/banco só a Agenda e a administração.
   const GRUPOS_DA_AREA = { agenda: ["g_datas", "g_artistas", "g_contratos"], operacoes: ["g_casas", "g_contratos", "g_artistas"], marketing: ["g_campanhas", "g_artistas"] };
   const menuAgrupado = () => ["equipe", "adm"].includes(S.conta?.perfil.tipo);
+  // Reuniões comerciais (v46): por enquanto só no homolog (e no modo demonstração), até a Isa validar com reuniões de verdade.
+  const reunioesLiberado = () => window.TQ_CONFIG?.ambiente === "homolog" || !CONFIGURADO;
   function gruposEquipe() {
     const p = S.conta?.perfil, tudo = p?.tipo === "adm" || !p?.areas?.length;
     const gs = tudo ? ["g_hoje", "g_datas", "g_artistas", "g_casas", "g_contratos", "g_campanhas", ...(p?.tipo === "adm" ? ["g_adm"] : [])]
@@ -1235,7 +1272,7 @@ const TQConta = (() => {
   function subsDoGrupo(g) {
     const pac = S.pac ? PERFIS[S.pac.perfil].abas.map(([k]) => k) : [];
     // "Comece por aqui" é da administração e da equipe sem área; "Para você", de quem tem área (Gui, Isa, Bruno). "Seu histórico", de todos.
-    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (k !== "empresarios" || temArea("agenda")) && (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "preocupacao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
+    return (GRUPOS_EQ[g]?.[1] || []).filter(([k]) => (k !== "empresarios" || temArea("agenda")) && (k !== "reunioes_com" || (reunioesLiberado() && temArea("agenda"))) && (!["datas", "casas", "artistas", "base_casas", "base_artistas", "funil", "prospeccao", "preocupacao", "operacao", "estrategia", "acessos"].includes(k) || pac.includes(k))
       && (k !== "candidatos_art" || (g === "g_artistas" ? temArea("agenda") : (temArea("marketing") && !temArea("agenda"))))
       && (g !== "g_campanhas" || k !== "candidatas" || ((S.conta?.perfil.areas || []).includes("marketing") && !(S.conta?.perfil.areas || []).includes("operacoes") && S.conta?.perfil.tipo !== "adm")) && (k !== "inicio" || !comAreas()) && (k !== "hoje" || comAreas()) && (!["desempenho", "piloto"].includes(k) || S.conta?.perfil.tipo === "adm") && (k !== "evolucao" || (S.conta?.perfil.tipo === "equipe" && (carregarAutoav(), autoavLiberada(S.conta.perfil.id)))));
   }
@@ -1278,7 +1315,7 @@ const TQConta = (() => {
     if (t === "artista") { const l = [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["reembolsos", "Reembolsos"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]]; return S.emp ? [l[0], ["emp_artistas", "Seus artistas"], ...l.slice(1)] : l; }
     // Portal da casa (alinhamento com o Gui, 11/2026): só quatro áreas no menu. As telas de antes viram partes delas.
     if (t === "casa") return [...AREAS_CASA.filter(([a]) => subsDaArea(a).length), ["duvidas", "Dúvidas"], ["conta", "Conta"]];
-    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"], ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
+    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"], ...(reunioesLiberado() ? [["reunioes_com", "Reuniões comerciais"]] : []), ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
     if (t === "adm") base.push(["pessoas", "Pessoas"], ["historico", "Histórico de alterações"]);
     // Equipe com área (Gui, Isa, Bruno): menu enxuto, só o que cada área usa no dia a dia, começando por "Hoje".
     if (menuAgrupado()) {
@@ -1289,7 +1326,7 @@ const TQConta = (() => {
       const convida = S.conta.perfil.tipo === "adm" || !(S.conta.perfil.areas || []).length || (S.conta.perfil.areas || []).some((a) => ["agenda", "operacoes"].includes(a));
       return [...gruposEquipe(), ...(convida ? [["convites", "Convidar"]] : []), ...REFERENCIA.filter(([k]) => k !== "duvidas"), ["conta", "Conta"]];
     }
-    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], reembolsos_eq: ["agenda", "operacoes"], campanhas: ["marketing"], links_canal: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
+    const precisa = { datas_portal: ["agenda"], documentos: ["agenda", "operacoes"], reembolsos_eq: ["agenda", "operacoes"], reunioes_com: ["agenda"], campanhas: ["marketing"], links_canal: ["marketing"] }, soAdm = new Set(["prontidao", "relatos"]);
     const visivel = base.filter(([k]) => (!precisa[k] || precisa[k].some(temArea)) && (!soAdm.has(k) || !comAreas()));
     return [...visivel, ...doPac.filter(([k]) => !visivel.some(([x]) => x === k)), ["conta", "Conta"]];
   }
@@ -2791,7 +2828,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       if (S.hist === undefined) { S.hist = null; api.historico().then((h) => { S.hist = h; render(); }).catch((e) => { S.hist = { erro: traduz(e.message || "") }; render(); }); }
       if (!S.hist) return carregando("o histórico");
       if (S.hist.erro) return `<div class="tag">Histórico</div><h1>Histórico de alterações</h1><div class="alert warn"><b>O histórico ainda não está no banco</b>${esc(S.hist.erro)}</div>`;
-      const NOMES = { cadastros_casas: "Ficha da casa", inscricoes_artistas: "Inscrição de artista", perfis: "Conta", equipe_casa: "Equipe da casa", disponibilidade_casa: "Disponibilidade", convites: "Convite", solicitacoes_ficha: "Pedido de atualização", materiais: "Material", campanhas: "Campanha", campanha_itens: "Campanha (dia)", checklist: "Passo a passo", registros_noite: "Registro da noite", contratos: "Contrato", documentos: "Documento", trilhas: "Treinamento", trilha_marcos: "Treinamento (etapa)", notas_internas: "Nota interna", reembolsos: "Reembolso" };
+      const NOMES = { cadastros_casas: "Ficha da casa", inscricoes_artistas: "Inscrição de artista", perfis: "Conta", equipe_casa: "Equipe da casa", disponibilidade_casa: "Disponibilidade", convites: "Convite", solicitacoes_ficha: "Pedido de atualização", materiais: "Material", campanhas: "Campanha", campanha_itens: "Campanha (dia)", checklist: "Passo a passo", registros_noite: "Registro da noite", contratos: "Contrato", documentos: "Documento", trilhas: "Treinamento", trilha_marcos: "Treinamento (etapa)", notas_internas: "Nota interna", reembolsos: "Reembolso", reunioes_comerciais: "Reunião comercial" };
       const f = S.histFiltro || "", lista = S.hist.filter((h) => !f || (NOMES[h.tabela] || h.tabela) === f);
       const val = (v) => v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v);
       const campos = (h) => { const ks = Object.keys(h.depois || h.antes || {}).filter((k) => !["id", "atualizado_em", "criado_em", "pendencias"].includes(k)).slice(0, 12);
@@ -3119,6 +3156,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     links_canal() { return telaLinksCanal(); },
     reembolsos() { return telaReembolsos(false); },
     reembolsos_eq() { return telaReembolsos(true); },
+    reunioes_com() { return telaReunioes(); },
     evolucao() { return telaEvolucao(); },
     acompanhamento() {
       const E = S.eq; if (!E) { carregarEquipe(); return carregando("o acompanhamento"); }
@@ -5013,6 +5051,77 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       <div class="barra-acoes"><button class="btn pri" data-reemb-enviar>Enviar para a equipe</button></div><div class="err" id="rbErr" role="status" aria-live="polite"></div></div>
     <h3>Seus reembolsos</h3>${L.length ? resumo : ""}<div class="list">${L.map(linha).join("") || vazio("Nenhum reembolso ainda", "Quando você enviar, ele aparece aqui com a situação: aguardando, aprovado, pago ou recusado (com o motivo).")}</div>`;
   }
+  // Reuniões comerciais (ideia do Thales, 17/12/2026; MVP em homolog, 18/12/2026). A Isa cola a transcrição da reunião com o
+  // artista; o leitor automático (a cada 10 min) sugere a etapa do CRM, a próxima ação e o que faltou perguntar. A Isa revisa e
+  // aprova: só o que ela aprova conta no funil de artistas. "O que faltou perguntar" é lembrete para a próxima conversa.
+  const ST_REUN = { aguardando: ["Aguardando a leitura (até 10 min)", "b-warn"], lida: ["Lida: revise e aprove", "b-warn"], erro: ["A leitura falhou", "b-crit"], aprovada: ["Aprovada", "b-good"] };
+  function carregarReun() { if (S.reun !== undefined) return; S.reun = null; api.reunioes().then((r) => { S.reun = r || []; render(); }).catch((e) => { S.reun = { erro: traduz(e.message || "") }; render(); }); }
+  const R_ = () => window.TQReunioes;
+  function msgFaltou(x) {
+    const f = x.leitura?.faltou_perguntar || []; if (!f.length) return "";
+    const nome = String(x.interlocutor || x.artista || "").split(/\s+/)[0];
+    return `Oi${nome ? `, ${nome}` : ""}! Obrigada pela conversa. Para eu montar a sua proposta, me ajuda com:\n${f.map((t) => `• ${t}`).join("\n")}\nQualquer dúvida, me chama.`;
+  }
+  function telaReunioes() {
+    const tag = `<div class="tag">Artistas · CRM <span class="badge b-warn" style="margin-left:6px">teste no homolog</span></div>`;
+    if (S.reun === undefined || S.reun === null) { carregarReun(); return tag + "<h1>Reuniões comerciais</h1>" + carregando("as reuniões"); }
+    if (S.reun.erro) return /reunioes_comerciais|relation|schema cache/i.test(S.reun.erro) ? faltaSchema("Reuniões comerciais") : tag + `<h1>Reuniões comerciais</h1><div class="alert warn">${esc(S.reun.erro)}</div>`;
+    const L = S.reun, R = R_(), aberta = L.find((x) => x.id === S.reunAberta);
+    if (aberta) return tag + telaReuniao(aberta, R);
+    const fun = R.funil(L), total = fun.reduce((t, e) => t + e.artistas.length, 0);
+    const funil = `<div class="stats">${fun.filter((e) => !["perdido", "pausado"].includes(e.etapa) || e.artistas.length).map((e) => `<div title="${esc(e.artistas.join(", ") || "ninguém ainda")}">${kpi(String(e.artistas.length), e.nome)}</div>`).join("")}</div>`;
+    const pend = L.filter((x) => x.status === "lida").length;
+    const linha = (x) => { const [st, cl] = ST_REUN[x.status] || [x.status, ""]; const et = x.etapa_final ? R.NOME[x.etapa_final] : "";
+      return `<div class="card" style="margin:0"><div class="row" style="align-items:flex-start"><span><b>${esc(x.artista)}</b>${x.interlocutor ? ` · com ${esc(x.interlocutor)}` : ""}
+        <div class="muted" style="font-size:13px;margin-top:2px">${dt(String(x.dia).slice(0, 10))}${et ? ` · etapa: ${esc(et)}` : ""}${x.proxima_acao ? ` · próximo: ${esc(x.proxima_acao)}${x.proxima_data ? ` (${dt(String(x.proxima_data).slice(0, 10))})` : ""}` : ""}</div></span>
+        <span class="badge ${cl}">${st}</span></div>
+        <div class="barra-acoes" style="margin-top:8px"><button class="btn sm${x.status === "lida" ? " pri" : ""}" data-reun-abrir="${esc(x.id)}">${x.status === "lida" ? "Revisar e aprovar" : "Abrir"}</button></div></div>`; };
+    const f = (S.reunF ||= "abertas"), vis = L.filter((x) => f === "todas" || (f === "abertas" ? x.status !== "aprovada" : x.status === f));
+    const artistas = [...new Set(L.map((x) => x.artista))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    const hoje = new Date().toISOString().slice(0, 10);
+    return tag + `<h1>Reuniões comerciais</h1>
+    <p class="sub">Cole a transcrição da reunião com o artista. Em até 10 minutos chega a leitura: a etapa sugerida no CRM (com o trecho que sustenta), a próxima ação e o que faltou perguntar. Você revisa, ajusta e aprova: só o que você aprova conta no funil.</p>
+    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${total} artista${total === 1 ? "" : "s"} com reunião aprovada (passe o mouse para ver quem)</span></h3>${funil}
+    <details class="card"${L.length ? "" : " open"}><summary><b>Nova reunião</b></summary>
+      <div class="fgrid" style="margin-top:12px"><label class="fcampo"><b>Artista</b><input id="rcArt" maxlength="200" list="rcArts" placeholder="Ex.: Alessandra Leão"><datalist id="rcArts">${artistas.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
+      <label class="fcampo"><b>Dia da reunião</b><input type="date" id="rcDia" max="${hoje}" value="${hoje}"></label>
+      <label class="fcampo"><b>Com quem (opcional)</b><input id="rcCom" maxlength="200" placeholder="Ex.: o empresário, Fulano"></label></div>
+      <label class="fcampo"><b>Transcrição</b><textarea id="rcTr" rows="8" maxlength="200000" placeholder="Cole aqui a transcrição inteira (Granola, Meet, Zoom, gravador do celular)."></textarea></label>
+      <p class="muted" style="font-size:12px">Avise o artista no começo da reunião que ela está sendo gravada e transcrita. Só a Agenda e a administração veem as transcrições.</p>
+      <div class="barra-acoes"><button class="btn pri" data-reun-criar>Enviar para leitura</button></div><div class="err" id="rcErr" role="status" aria-live="polite"></div></details>
+    <h3>Reuniões${pend ? ` <span class="badge b-warn">${pend} para revisar</span>` : ""}</h3>
+    <div class="filters"><select id="reunF" aria-label="Filtrar reuniões">${[["abertas", "A revisar e aguardando"], ["lida", "Lidas, para revisar"], ["aguardando", "Aguardando a leitura"], ["aprovada", "Aprovadas"], ["erro", "Leitura falhou"], ["todas", "Todas"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${t}</option>`).join("")}</select>
+      <button class="btn sm ghost" data-reun-atualizar>Atualizar</button></div>
+    <div class="list">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertas" ? "Nenhuma reunião esperando você. Cole a próxima transcrição em Nova reunião." : "Nenhuma reunião com este filtro.")}</div>`;
+  }
+  function telaReuniao(x, R) {
+    const l = x.leitura || {}, [st, cl] = ST_REUN[x.status] || [x.status, ""], ap = x.status === "aprovada", dis = ap ? " disabled" : "";
+    const campo = (rot, v) => (v ? `<div><span class="muted" style="font-size:12px">${rot}</span><div>${esc(v)}</div></div>` : "");
+    const lista = (tit, v) => (v?.length ? `<h3 style="margin-bottom:4px">${tit}</h3><ul style="margin-top:0">${v.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "");
+    const msg = msgFaltou(x), sug = l.etapa ? R.NOME[l.etapa] : "";
+    const leitura = x.status === "aguardando" ? `<div class="alert">A leitura ainda não chegou. Ela roda a cada 10 minutos; volte daqui a pouco ou clique em Atualizar.</div>`
+      : x.status === "erro" ? `<div class="alert warn">A leitura falhou três vezes. Peça uma nova leitura ou preencha a etapa e a próxima ação à mão.</div>`
+      : `<div class="card"><h3 style="margin-top:0">O que a leitura${l.origem === "regras" ? " por regras (sem IA)" : " da IA"} sugere</h3>
+        ${l.resumo ? `<p>${esc(l.resumo)}</p>` : ""}
+        <p><b>Etapa sugerida: ${esc(sug || "—")}</b>${l.motivo ? `. ${esc(l.motivo)}` : ""}${l.evidencia ? `<br><span class="muted" style="font-size:13px">Trecho: “${esc(l.evidencia)}”</span>` : ""}</p>
+        <div class="fgrid" style="gap:10px 20px">${campo("Cidades", l.cidades)}${campo("Período", l.periodo)}${campo("Condições", l.condicoes)}${campo("Formato", l.formato)}${campo("Objetivo do artista", l.objetivo)}</div>
+        ${lista("O que faltou perguntar (para a próxima conversa)", l.faltou_perguntar)}${lista("Dúvidas e objeções", l.objecoes)}${lista("Combinados", l.compromissos)}
+        ${msg ? `<details><summary>Mensagem pronta com o que faltou</summary><textarea id="rcMsg" rows="6" style="width:100%;margin-top:8px">${esc(msg)}</textarea><div class="barra-acoes"><button class="btn sm" data-reun-copiar>Copiar</button><span class="muted" id="rcMsgOk" style="font-size:12px"></span></div></details>` : ""}</div>`;
+    return `<p><button class="btn sm ghost" data-reun-voltar>← Todas as reuniões</button></p>
+    <h1>${esc(x.artista)}</h1><p class="sub">Reunião de ${dt(String(x.dia).slice(0, 10))}${x.interlocutor ? ` com ${esc(x.interlocutor)}` : ""} · <span class="badge ${cl}">${st}</span></p>
+    ${leitura}
+    <div class="card" data-reun="${esc(x.id)}"><h3 style="margin-top:0">${ap ? "Aprovado" : "Sua decisão"}</h3>
+      <div class="fgrid"><label class="fcampo"><b>Etapa no CRM</b><select id="rcEtapa"${dis}><option value="">Escolha</option>${R.ETAPAS.map(([k, n, f]) => `<option value="${k}" title="${esc(f)}"${k === x.etapa_final ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <label class="fcampo"><b>Data da próxima ação</b><input type="date" id="rcData" value="${esc(String(x.proxima_data || "").slice(0, 10))}"${dis}></label></div>
+      <label class="fcampo"><b>Próxima ação</b><input id="rcAcao" maxlength="300" value="${esc(x.proxima_acao || "")}" placeholder="Ex.: mandar o documento do modelo econômico"${dis}></label>
+      <label class="fcampo"><b>Motivo (se perdido ou pausado)</b><input id="rcMotivo" maxlength="300" value="${esc(x.motivo_perda || "")}" placeholder="Ex.: agenda cheia até abril"${dis}></label>
+      <label class="fcampo"><b>Notas (opcional)</b><textarea id="rcNotas" rows="3" maxlength="2000"${dis}>${esc(x.notas || "")}</textarea></label>
+      <p class="muted" style="font-size:12px">${R.ETAPAS.map(([, n, f]) => `<b>${esc(n)}</b>: ${esc(f)}`).join(" · ")}</p>
+      <div class="barra-acoes">${ap ? `<button class="btn sm" data-reun-salvar="lida">Reabrir para mudar</button>`
+        : `<button class="btn pri" data-reun-salvar="aprovada">Aprovar</button><button class="btn" data-reun-salvar="${x.status}">Salvar sem aprovar</button><button class="btn sm ghost" data-reun-salvar="nova">Pedir nova leitura</button><button class="btn sm ghost" data-reun-apagar>Apagar</button>`}</div>
+      <div class="err" role="status" aria-live="polite"></div></div>
+    <details class="card"><summary>Transcrição</summary><div style="white-space:pre-wrap;font-size:14px;margin-top:8px;max-height:420px;overflow:auto">${esc(x.transcricao || "")}</div></details>`;
+  }
   // Gerador de links por canal (Marina, 16/12/2026): um padrão só de origem (UTM) para todo link de divulgação,
   // para a conversão por canal ser comparável. Tudo no navegador: nada é gravado.
   const PADRAO_CANAIS = [
@@ -6541,6 +6650,38 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     }
     // ---------- primeiro acesso, convites e avisos ----------
     if (t.closest("[data-mudar-senha]")) { pedirSenha(true); return; }
+    // Reuniões comerciais (v46).
+    if (t.closest("[data-reun-criar]")) {
+      const el = t.closest("[data-reun-criar]"), art = $("#rcArt"), tr = $("#rcTr"), dia = $("#rcDia");
+      if (!art.value.trim()) { marcar(art); diz($("#rcErr"), "Escreva o nome do artista."); return; }
+      if (tr.value.trim().length < 50) { marcar(tr); diz($("#rcErr"), "Cole a transcrição inteira (ela está muito curta)."); return; }
+      await acao(el, async () => { await api.criarReuniao({ artista: art.value, dia: dia.value, interlocutor: $("#rcCom").value.trim(), transcricao: tr.value }); S.reun = await api.reunioes().catch(() => undefined); render(); },
+        { espera: "Enviando…", ok: "Enviada: a leitura chega em até 10 minutos.", st: "#rcErr" });
+      return;
+    }
+    const rAbr = t.closest("[data-reun-abrir]"); if (rAbr) { S.reunAberta = rAbr.dataset.reunAbrir; render(); window.scrollTo(0, 0); return; }
+    if (t.closest("[data-reun-voltar]")) { S.reunAberta = null; render(); return; }
+    if (t.closest("[data-reun-atualizar]")) { S.reun = undefined; render(); return; }
+    if (t.closest("[data-reun-copiar]")) {
+      const ta = $("#rcMsg"); try { await navigator.clipboard.writeText(ta.value); diz($("#rcMsgOk"), "✓ Copiada."); } catch { ta.select(); diz($("#rcMsgOk"), "O navegador não deixou copiar. O texto ficou selecionado: copie com Ctrl+C."); }
+      return;
+    }
+    const rSal = t.closest("[data-reun-salvar]"); if (rSal) {
+      const card = rSal.closest("[data-reun]"), st = rSal.dataset.reunSalvar, err = card.querySelector(".err");
+      const m = { status: st, etapa_final: $("#rcEtapa").value || null, proxima_acao: $("#rcAcao").value.trim() || null, proxima_data: $("#rcData").value || null, motivo_perda: $("#rcMotivo").value.trim() || null, notas: $("#rcNotas").value.trim() || null };
+      if (st === "aprovada" && !m.etapa_final) { marcar($("#rcEtapa")); diz(err, "Escolha a etapa antes de aprovar."); return; }
+      if (st === "aprovada" && ["perdido", "pausado"].includes(m.etapa_final) && !m.motivo_perda) { marcar($("#rcMotivo")); diz(err, "Escreva o motivo (perdido ou pausado)."); return; }
+      const dados = st === "lida" && card.querySelector("#rcEtapa").disabled ? { status: "lida" } : st === "nova" ? { status: "aguardando" } : m;
+      await acao(rSal, async () => { await api.salvarReuniao(card.dataset.reun, dados); S.reun = await api.reunioes(); if (st === "aprovada") S.reunAberta = null; render(); },
+        { espera: "Salvando…", ok: st === "aprovada" ? "Aprovada: já conta no funil de artistas." : st === "nova" ? "Pedida: a nova leitura chega em até 10 minutos." : "Salvo.", st: err });
+      return;
+    }
+    const rApa = t.closest("[data-reun-apagar]"); if (rApa) {
+      if (!confirmaAqui(rApa, "Apagar esta reunião?", "A transcrição e a leitura saem do portal.", "Sim, apagar")) return;
+      const card = rApa.closest("[data-reun]");
+      await acao(rApa, async () => { await api.apagarReuniao(card.dataset.reun); S.reunAberta = null; S.reun = await api.reunioes(); render(); }, { espera: "Apagando…", ok: "Apagada.", st: card.querySelector(".err") });
+      return;
+    }
     // Reembolsos da turnê (v45).
     if (t.closest("[data-reemb-enviar]")) {
       const el = t.closest("[data-reemb-enviar]"), err = $("#rbErr"), dia = $("#rbDia"), tipo = $("#rbTipo"), val = $("#rbValor"), arq = $("#rbArq");
@@ -6701,6 +6842,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.matches?.("[data-gf]")) { (S.gf ||= {})[ev.target.dataset.gf] = ev.target.value; render(); return; }
     if (ev.target.matches?.("[data-hist-f]")) { S.histF = ev.target.value; render(); $("[data-hist-f]")?.focus(); return; }
     if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
+    if (ev.target.id === "reunF") { S.reunF = ev.target.value; render(); $("#reunF")?.focus(); return; }
     if (ev.target.id === "excDia") {
       const alvo = S.excAberto, dia = ev.target.value, c = alvo && contextoDisp(alvo); if (!c) return;
       const livre = dia && livreNo(situacaoDia(c.linhas.find((x) => x.dia === dia), c.sem, dia));
