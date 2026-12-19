@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
+<!-- Protótipo do acesso de empresário (07/12/2026), só com dados fictícios, para a Isa validar antes de construir. -->
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Acesso de empresário</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@300;400;500;600;700&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: protótipo do portal da Rede Tranquilo, para a Marina e a Isa decidirem o fluxo
+   IDEA o próprio portal: mesma cara escura, mesma barra lateral, só que com a troca de artista no topo
+   PICTURE a tela do empresário funcionando, com 3 artistas de teste
+   COLOUR fundo quase preto do portal, violeta da cidade, sol para pendência, verde para feito
+   TYPE Playfair Display + Lexend Deca (as do portal)
+   LAYOUT alternador Isa/Empresário no topo; tela do portal ocupa a largura; no celular o menu vira abas */
+:root{color-scheme:dark;--bg:#000201;--surface:#0b0c0f;--raised:#121318;--hover:#181a20;--line:#1d1f25;--line2:#2c2f37;--ink:#f4f5f7;--ink3:#c3c8d1;--ink4:#aeb4bf;--city:#7c8ff3;--sun:#f9b436;--green:#c4d9ba;--pink:#fcdbe5;--red:#f56c52;--serif:"Playfair Display",Georgia,serif;--sans:"Lexend Deca","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));max-width:1320px;margin:0 auto}
+h1{font-family:var(--serif);font-weight:400;font-size:clamp(32px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+h2{font-family:var(--serif);font-weight:400;font-size:clamp(22px,2.6vw,28px);line-height:1.15;margin:0 0 6px}
+h3{font-size:16px;margin:0 0 4px}
+p{margin:0 0 10px;max-width:68ch;color:var(--ink3)}
+.aviso{display:inline-block;background:rgba(249,180,54,.13);color:var(--sun);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:600;margin-bottom:14px}
+.troca{display:flex;gap:6px;background:var(--surface);border:1px solid var(--line2);border-radius:999px;padding:4px;width:max-content;max-width:100%;margin:18px 0 0;flex-wrap:wrap}
+.troca button{border:0;background:none;color:var(--ink3);font:600 14px var(--sans);padding:9px 16px;border-radius:999px;cursor:pointer}
+.troca button[aria-pressed=true]{background:var(--city);color:#000201}
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);background:var(--surface);border:1px solid var(--line);border-radius:18px;overflow:hidden;margin-top:18px;min-height:560px}
+.lado{background:#07080a;border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.logo{font-family:var(--serif);font-size:19px;padding:0 8px 14px}
+.quem{display:flex;gap:10px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);margin-top:auto}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-family:var(--serif);color:#0b0b0b;background:var(--city);flex:none}
+.quem small{display:block;color:var(--ink4);font-size:12px}
+.lado a{color:var(--ink3);text-decoration:none;padding:8px 10px;border-radius:10px;font-size:14px;cursor:pointer}
+.lado a.on{background:var(--hover);color:var(--ink)}
+.main{padding:22px clamp(16px,2.4vw,30px);display:flex;flex-direction:column;gap:16px}
+.seletor{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.seletor span{color:var(--ink4);font-size:13px;margin-right:4px}
+.chip{border:1px solid var(--line2);background:var(--raised);color:var(--ink);font:500 14px var(--sans);padding:7px 14px;border-radius:999px;cursor:pointer}
+.chip[aria-pressed=true]{border-color:var(--city);background:color-mix(in srgb,var(--city) 18%,transparent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.card{background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.card .data{font-family:var(--serif);font-size:26px;line-height:1}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:2px 10px;white-space:nowrap}
+.t-sun{background:rgba(249,180,54,.13);color:var(--sun)}.t-ok{background:rgba(196,217,186,.12);color:var(--green)}.t-pk{background:rgba(252,219,229,.11);color:var(--pink)}.t-red{background:rgba(245,108,82,.14);color:var(--red)}
+.abas{display:flex;gap:4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.abas button{border:0;background:none;color:var(--ink3);font:500 14px var(--sans);padding:9px 12px;cursor:pointer;border-bottom:2px solid transparent}
+.abas button[aria-pressed=true]{color:var(--ink);border-color:var(--city)}
+.passo{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.passo input{width:20px;height:20px;accent-color:var(--city);margin-top:2px;flex:none}
+.passo small{color:var(--ink4);display:block}
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--ink4)}
+input[type=text],input[type=email],input[type=password],select{background:var(--bg);border:1px solid var(--line2);color:var(--ink);font:16px var(--sans);padding:9px 11px;border-radius:10px}
+.marca{font-size:12px;color:var(--ink4)}
+.marca b{color:var(--city);font-weight:500}
+.btn{background:var(--city);color:#000201;border:0;font:600 14px var(--sans);padding:10px 16px;border-radius:999px;cursor:pointer;width:max-content}
+.btn.sec{background:var(--raised);color:var(--ink);border:1px solid var(--line2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.meses{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.mes{border:1px solid var(--line2);border-radius:12px;padding:10px;cursor:pointer;background:var(--raised);text-align:left;color:var(--ink);font:500 14px var(--sans)}
+.mes[aria-pressed=true]{border-color:var(--green);background:rgba(196,217,186,.12)}
+.mes small{display:block;color:var(--ink4);font-weight:400}
+.lista-art{display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;border:1px solid var(--line2);border-radius:12px;padding:8px}
+.lista-art label{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:14px}
+.lista-art input{accent-color:var(--city);width:18px;height:18px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--ink4);font-weight:500;font-size:13px;padding:8px;border-bottom:1px solid var(--line2)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.ok{color:var(--green);font-size:14px}
+.passos3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px;margin-top:14px}
+.passos3 .card b{font-family:var(--serif);font-size:30px;color:var(--city);line-height:1}
+.decide{margin-top:14px;display:grid;gap:10px}
+.decide .card{flex-direction:row;gap:14px;align-items:flex-start}
+.decide .rec{color:var(--green);font-size:13px;display:block;margin-top:4px}
+@media(max-width:720px){.app{grid-template-columns:minmax(0,1fr)}.lado{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px}.logo{width:100%;padding:0 6px 6px}.quem{display:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0}.stack td::before{content:attr(data-l);color:var(--ink4)}}
+</style>
+
+<div class="band">
+  <span class="aviso">Protótipo · artistas e empresário de teste, nada aqui grava no portal</span>
+  <h1>Acesso de empresário</h1>
+  <p>Um login só para o empresário acompanhar todos os artistas dele e preencher os dados de cada um. Quem liga o empresário aos artistas é a equipe (a Isa), em Convidar. Quem assina o contrato continua sendo o artista.</p>
+  <div class="troca" role="group" aria-label="Ver como">
+    <button id="vEmp" aria-pressed="true">Como o empresário vê</button>
+    <button id="vIsa" aria-pressed="false">Como a Isa vincula</button>
+  </div>
+  <div class="app" id="app"></div>
+</div>
+
+<div class="band">
+  <h2>Como funciona, em 3 passos</h2>
+  <div class="passos3">
+    <div class="card"><b>1</b><h3>A Isa convida o empresário</h3><p>Em Convidar, escolhe "Empresário", coloca nome e e-mail e marca os artistas dele. Dá para marcar mais artistas depois, sem novo convite.</p></div>
+    <div class="card"><b>2</b><h3>Ele cria a senha e vê tudo</h3><p>Entra com o próprio e-mail, vê um resumo de cada artista e troca de artista no topo. Preenche ficha, disponibilidade e próximos passos.</p></div>
+    <div class="card"><b>3</b><h3>O artista só entra para assinar</h3><p>Quando o contrato sai, o artista recebe o link no e-mail dele e assina. O empresário acompanha o status, mas não assina.</p></div>
+  </div>
+</div>
+
+<div class="band">
+  <h2>O que falta a Isa decidir</h2>
+  <div class="decide">
+    <div class="card"><span class="tag t-sun">1</span><div><h3>Todo artista precisa de um e-mail próprio para assinar?</h3><p>Sem ele, o contrato não tem quem assine. Se o artista não tiver, o empresário pode assinar com procuração, mas isso é outro caso.</p><span class="rec">Sugestão: sim, um e-mail do artista só para a assinatura (pode ser o e-mail alternativo).</span></div></div>
+    <div class="card"><span class="tag t-sun">2</span><div><h3>O empresário vê os valores do contrato?</h3><p>Percentual de bilheteria e cachê aparecem na aba Contrato.</p><span class="rec">Sugestão: sim. É ele quem negocia.</span></div></div>
+    <div class="card"><span class="tag t-sun">3</span><div><h3>O próprio artista pode tirar o empresário?</h3><p>Hoje só a equipe vincula e desvincula.</p><span class="rec">Sugestão: começar só com a equipe; o artista pede para a Isa.</span></div></div>
+  </div>
+</div>
+
+<script>
+{
+const ART = [
+  { n: "Luna Teste", c: "São Paulo", d: "14 jan", casa: "Casa Exemplo", ficha: 80, passos: [["Dar o OK no kit da campanha", "D-35 · 10/12", true], ["Anúncio oficial e 15 convites no privado", "D-30 · 15/12", false], ["Mandar o rider técnico", "D-20 · 25/12", false]], contrato: ["Aguardando assinatura do artista", "t-sun"], meses: [0, 1, 3] },
+  { n: "Trio Exemplo", c: "Belo Horizonte", d: "22 jan", casa: "Espaço Teste BH", ficha: 100, passos: [["Dar o OK no kit da campanha", "D-35 · 18/12", false], ["Anúncio oficial e 15 convites no privado", "D-30 · 23/12", false]], contrato: ["Assinado em 02/12", "t-ok"], meses: [0, 2] },
+  { n: "Marcos Demo", c: "Brasília", d: "sem data", casa: "", ficha: 40, passos: [], contrato: ["Ainda sem contrato", "t-pk"], meses: [] }
+];
+const MESES = ["Jan/27", "Fev/27", "Mar/27", "Abr/27", "Mai/27", "Jun/27"];
+const TODOS = ["Luna Teste", "Trio Exemplo", "Marcos Demo", "Banda Modelo", "Clara Fictícia", "Duo Ensaio"];
+const S = { visao: "login", quem: 0, art: -1, aba: "passos", emps: [{ nome: "Rafa Lima (teste)", email: "empresario.teste@exemplo.com", senha: "tranquilo2027", arts: ["Luna Teste", "Trio Exemplo", "Marcos Demo"], status: "Já entrou" }], marcados: [] };
+// Artistas sem dados de exemplo entram zerados: é o que o empresário veria logo depois do convite.
+const BASE = Object.fromEntries(TODOS.map((n) => [n, ART.find((a) => a.n === n) || { n, c: "Cidade a preencher", d: "sem data", casa: "", ficha: 0, passos: [], contrato: ["Ainda sem contrato", "t-pk"], meses: [] }]));
+const meus = () => S.emps[S.quem].arts.map((n) => BASE[n]);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const app = document.getElementById("app");
+
+function lado(itens, on, nome, papel) {
+  return `<nav class="lado"><div class="logo">Rede Tranquilo</div>${itens.map(([k, t]) => `<a data-menu="${k}" class="${k === on ? "on" : ""}">${t}</a>`).join("")}<div class="quem"><div class="av">${nome[0]}</div><div>${esc(nome)}<small>${papel}</small></div></div></nav>`;
+}
+function resumo() {
+  return `<div><h2>Seus artistas</h2><p>Tudo o que está pendente em cada um. Clique para abrir.</p></div><div class="cards">${meus().map((a, i) => {
+    const abertos = a.passos.filter((p) => !p[2]).length;
+    return `<div class="card" data-art="${i}" style="cursor:pointer"><h3>${esc(a.n)}</h3><div class="data">${esc(a.d)}</div><small style="color:var(--ink4)">${a.casa ? esc(a.casa) + " · " : ""}${esc(a.c)}</small><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="tag ${a.ficha === 100 ? "t-ok" : "t-sun"}">Ficha ${a.ficha}%</span>${abertos ? `<span class="tag t-sun">${abertos} passo${abertos > 1 ? "s" : ""} aberto${abertos > 1 ? "s" : ""}</span>` : ""}<span class="tag ${a.contrato[1]}">${esc(a.contrato[0])}</span></div></div>`;
+  }).join("")}</div>`;
+}
+function artista(a) {
+  const abas = [["passos", "Próximos passos"], ["ficha", "Ficha"], ["disp", "Disponibilidade"], ["contrato", "Contrato"]];
+  let corpo = "";
+  if (S.aba === "passos") corpo = a.passos.length ? a.passos.map((p, j) => `<label class="passo"><input type="checkbox" data-passo="${j}" ${p[2] ? "checked" : ""}><span><b style="color:var(--ink)">${esc(p[0])}</b><small>${esc(p[1])}${p[2] ? " · marcado por " + esc(S.emps[S.quem].nome.split(" ")[0]) + " (empresário)" : ""}</small></span></label>`).join("") : `<p>Nenhuma data marcada ainda. Os passos aparecem quando a Isa criar a data.</p>`;
+  if (S.aba === "ficha") corpo = `<div class="campos"><label>Nome artístico<input type="text" value="${esc(a.n)}"></label><label>Cidade base<input type="text" value="${esc(a.c)}"></label><label>Contato do técnico de som<input type="text" placeholder="Nome e WhatsApp"></label><label>Formação no palco<select><option>Solo</option><option selected>Com banda (3 pessoas)</option></select></label></div><span class="marca">Última edição por <b>${esc(S.emps[S.quem].nome)} (empresário)</b> · o artista e a Isa veem quem preencheu</span><button class="btn" data-salvar>Salvar ficha</button>`;
+  if (S.aba === "disp") corpo = `<p>Marque os meses em que ${esc(a.n)} pode tocar.</p><div class="meses">${MESES.map((m, k) => `<button class="mes" data-mes="${k}" aria-pressed="${a.meses.includes(k)}">${m}<small>${a.meses.includes(k) ? "disponível" : "não marcado"}</small></button>`).join("")}</div>`;
+  if (S.aba === "contrato") corpo = `<div class="card"><h3>${a.casa ? "Contrato · " + esc(a.casa) + ", " + esc(a.d) : "Sem contrato ainda"}</h3><span class="tag ${a.contrato[1]}">${esc(a.contrato[0])}</span><p>Bilheteria: 60% artista · 25% casa · 15% Tranquilo</p><button class="btn" disabled>Assinar</button><span class="marca">Quem assina é o artista, pelo e-mail dele. Você acompanha o status aqui.</span>${a.contrato[1] === "t-sun" ? `<button class="btn sec" data-reenviar>Reenviar o link de assinatura para o artista</button>` : ""}</div>`;
+  return `<div><h2>${esc(a.n)}</h2><p>${esc(a.c)}${a.casa ? " · próxima data " + esc(a.d) + " na " + esc(a.casa) : ""}</p></div><div class="abas">${abas.map(([k, t]) => `<button data-aba="${k}" aria-pressed="${S.aba === k}">${t}</button>`).join("")}</div><div>${corpo}</div>`;
+}
+function telaEmp() {
+  const em = S.emps[S.quem], lista = meus();
+  const chips = `<div class="seletor"><span>Artista</span><button class="chip" data-art="-1" aria-pressed="${S.art === -1}">Todos</button>${lista.map((a, i) => `<button class="chip" data-art="${i}" aria-pressed="${S.art === i}">${esc(a.n)}</button>`).join("")}</div>`;
+  return lado([["inicio", "Seus artistas"], ["duvidas", "Dúvidas"], ["sair", "Sair"]], "inicio", em.nome, `Empresário · ${lista.length} artista${lista.length === 1 ? "" : "s"}`) + `<main class="main">${chips}${S.art === -1 ? resumo() : artista(lista[S.art])}</main>`;
+}
+// Entrada (simulada): primeiro acesso pelo link do convite cria a senha; depois é e-mail e senha.
+function telaLogin() {
+  const em = S.emps[S.quem], novo = em.status !== "Já entrou";
+  return `<main class="main" style="max-width:440px;margin:0 auto"><div><h2>${novo ? "Criar sua senha" : "Entrar"}</h2><p>${novo ? `Você foi convidado pela equipe Tranquilo para acompanhar ${em.arts.length} artista${em.arts.length === 1 ? "" : "s"}. Crie uma senha para entrar.` : "rede.tranquilomusica.com.br · conta de empresário"}</p></div>
+  <form id="fLogin" class="card" style="gap:12px"><div class="campos" style="grid-template-columns:1fr"><label>E-mail<input type="email" id="lEmail" value="${novo ? esc(em.email) : ""}" ${novo ? "readonly" : ""} placeholder="seu@email.com"></label><label>Senha<input type="password" id="lSenha" placeholder="${novo ? "mínimo 8 caracteres" : "sua senha"}"></label></div>
+  <button class="btn" type="submit">${novo ? "Criar senha e entrar" : "Entrar"}</button><span id="lErr" class="ok" hidden style="color:var(--sun)"></span></form>
+  ${novo ? "" : `<div class="card"><h3>Login de teste</h3><p>E-mail: <b>empresario.teste@exemplo.com</b><br>Senha: <b>tranquilo2027</b></p><p style="font-size:13px">Também dá para entrar com o e-mail de um empresário que você convidou na visão da Isa, depois de criar a senha dele.</p></div>`}</main>`;
+}
+function telaIsa() {
+  const lista = TODOS.map((n) => `<label><input type="checkbox" data-conv="${esc(n)}" ${S.marcados.includes(n) ? "checked" : ""}>${esc(n)}</label>`).join("");
+  const linhas = S.emps.map((e, i) => `<tr><td data-l="Empresário"><b>${esc(e.nome)}</b><br><span style="color:var(--ink4)">${esc(e.email)}</span></td><td data-l="Artistas">${e.arts.map(esc).join(", ")}</td><td data-l="Situação"><span class="tag ${e.status === "Já entrou" ? "t-ok" : "t-sun"}">${e.status}</span></td><td data-l=""><button class="btn sec" data-mais="${i}" style="padding:6px 12px">+ artista</button>${e.status !== "Já entrou" ? ` <button class="btn sec" data-abrir="${i}" style="padding:6px 12px">Abrir o convite (como ele)</button>` : ""}</td></tr>`).join("");
+  return lado([["convites", "Convidar"], ["fichas", "Fichas dos artistas"], ["datas", "Criar datas"]], "convites", "Isa", "Agenda") + `<main class="main"><div><h2>Convidar</h2><p>O empresário recebe o link para criar a senha e já entra vendo os artistas marcados.</p></div>
+  <form id="fConv" class="card" style="gap:12px"><div class="campos"><label>Quem você está convidando?<select id="cTipo"><option>Artista</option><option>Casa</option><option selected>Empresário</option></select></label><label>Nome<input type="text" id="cNome" value="${esc(S.cNome || "")}" placeholder="Ex.: Joana Souza"></label><label>E-mail<input type="email" id="cEmail" value="${esc(S.cEmail || "")}" placeholder="joana@produtora.com"></label></div>
+  <div><label style="margin-bottom:6px">Artistas que ele cuida (${S.marcados.length} marcado${S.marcados.length === 1 ? "" : "s"})</label><div class="lista-art">${lista}</div></div>
+  <button class="btn" type="submit">Enviar convite</button><span id="cOk" class="ok" hidden></span></form>
+  <div><h3>Empresários na rede</h3><div class="scroll"><table class="stack"><thead><tr><th>Empresário</th><th>Artistas</th><th>Situação</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div></div></main>`;
+}
+function render() { app.innerHTML = S.visao === "emp" ? telaEmp() : S.visao === "login" ? telaLogin() : telaIsa(); document.getElementById("vEmp").setAttribute("aria-pressed", S.visao !== "isa"); document.getElementById("vIsa").setAttribute("aria-pressed", S.visao === "isa"); }
+
+document.getElementById("vEmp").onclick = () => { S.visao = "login"; S.quem = 0; S.art = -1; render(); };
+document.getElementById("vIsa").onclick = () => { S.visao = "isa"; render(); };
+app.addEventListener("click", (e) => {
+  const t = e.target;
+  const ar = t.closest("[data-art]"); if (ar) { S.art = +ar.dataset.art; S.aba = "passos"; return render(); }
+  const ab = t.closest("[data-aba]"); if (ab) { S.aba = ab.dataset.aba; return render(); }
+  const ms = t.closest("[data-mes]"); if (ms) { const a = ART[S.art], k = +ms.dataset.mes; a.meses = a.meses.includes(k) ? a.meses.filter((x) => x !== k) : [...a.meses, k]; return render(); }
+  if (t.closest("[data-salvar]")) { t.textContent = "✓ Ficha salva"; return; }
+  if (t.closest("[data-reenviar]")) { t.textContent = "✓ Link pronto para reenviar (no protótipo nada sai)"; return; }
+  const mn = t.closest("[data-menu]"); if (mn && S.visao === "emp") { if (mn.dataset.menu === "sair") { S.visao = "login"; S.quem = 0; } S.art = -1; return render(); }
+  const abr = t.closest("[data-abrir]"); if (abr) { S.quem = +abr.dataset.abrir; S.visao = "login"; S.art = -1; scrollTo(0, app.offsetTop - 20); return render(); }
+  const mais = t.closest("[data-mais]"); if (mais) { const em = S.emps[+mais.dataset.mais], livre = TODOS.find((n) => !em.arts.includes(n)); if (livre) em.arts.push(livre); return render(); }
+});
+app.addEventListener("input", (e) => { if (e.target.id === "cNome") S.cNome = e.target.value; if (e.target.id === "cEmail") S.cEmail = e.target.value; });
+app.addEventListener("change", (e) => {
+  const p = e.target.closest("[data-passo]"); if (p) { ART[S.art].passos[+p.dataset.passo][2] = p.checked; return render(); }
+  const c = e.target.closest("[data-conv]"); if (c) { const n = c.dataset.conv; S.marcados = c.checked ? [...S.marcados, n] : S.marcados.filter((x) => x !== n); return render(); }
+});
+app.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (e.target.id === "fLogin") {
+    const err = (m) => { const o = document.getElementById("lErr"); o.hidden = false; o.textContent = m; };
+    const email = document.getElementById("lEmail").value.trim().toLowerCase(), senha = document.getElementById("lSenha").value;
+    const em = S.emps[S.quem];
+    if (em.status !== "Já entrou") { if (senha.length < 8) return err("A senha precisa de pelo menos 8 caracteres."); em.senha = senha; em.status = "Já entrou"; }
+    else { const i = S.emps.findIndex((x) => x.email.toLowerCase() === email && x.senha === senha); if (i < 0) return err("E-mail ou senha não conferem."); S.quem = i; }
+    S.visao = "emp"; S.art = -1; return render();
+  }
+  const nome = document.getElementById("cNome").value.trim() || "Novo empresário", email = document.getElementById("cEmail").value.trim() || "sem e-mail";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Coloque o e-mail do empresário: é por ele que chega o convite."; return; }
+  if (S.emps.some((x) => x.email.toLowerCase() === email.toLowerCase())) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Esse e-mail já tem convite. Use \"+ artista\" na lista abaixo."; return; }
+  if (!S.marcados.length) { const o = document.getElementById("cOk"); o.hidden = false; o.style.color = "var(--sun)"; o.textContent = "Marque pelo menos um artista."; return; }
+  S.emps.push({ nome, email, arts: [...S.marcados], status: "Convite enviado" }); S.marcados = []; S.cNome = S.cEmail = ""; render();
+  const o = document.getElementById("cOk"); o.hidden = false; o.textContent = `✓ Convite criado para ${nome}. No protótipo nenhum e-mail sai: use "Abrir o convite (como ele)" na lista abaixo.`;
+});
+render();
+}
+</script>
+
+</html>
