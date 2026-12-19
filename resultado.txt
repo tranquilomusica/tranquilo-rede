@@ -1,0 +1,6 @@
+FALHA agenda pública × Notion: 27 no ar, 41 confirmadas no Notion · 0 a mais · 14 faltando · 0 com dia diferente · 0 com link diferente
+OK    capacidade das casas no funil: 235 de 270 datas com capacidade
+OK    metas do funil: 4 meses configurados (segredo FUNIL_METAS)
+OK    funil interno × Notion: 270 datas no painel, 270 no Notion (desde 2026-05-19) · 0 a mais · 0 faltando · todos os campos iguais
+      publicado em 2026-12-19T08:33:23.609Z (fonte: API do Notion); conferido em 2026-12-19T08:34:16.563Z
+commit 4ac7b143f01d23373f22b9c24946ffe1f8d465bb (workflow_dispatch)
