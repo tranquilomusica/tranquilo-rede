@@ -1,0 +1,4 @@
+resultado success
+evento schedule
+em 2026-12-19T06:57:09Z
+chave da IA NÃO cadastrada: lendo por regras
