@@ -1,0 +1,12 @@
+senha: sem o segredo SENHA_NOVA, a senha não muda (o resto roda)
+homolog · isa: áreas agenda
+homolog · marina: áreas (todas)
+homolog · e-mail: smtp próprio · limite 500/h · intervalo 60s · link de volta para a rede: liberado
+homolog · e-mail corrigido: smtp_max_frequency
+homolog · pedidos de "Esqueci a senha" nas últimas 3h: 0
+produção · isa: áreas agenda
+produção · marina: áreas (todas)
+produção · e-mail: smtp próprio · limite 500/h · intervalo 60s · link de volta para a rede: liberado
+produção · e-mail corrigido: smtp_max_frequency
+produção · pedidos de "Esqueci a senha" nas últimas 3h: 0
+em 2026-12-21T18:42:11Z
