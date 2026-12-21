@@ -1,6 +1,7 @@
 // Importa a base Oportunidades do Notion (Copiloto Comercial) para o CRM de artistas oficial do portal (v49, 21/12/2026).
 // Só lê o Notion e só ACRESCENTA no portal: quem já está no CRM (mesmo notion_id ou mesmo nome) não é tocado, porque a partir
 // da importação o portal é a base oficial. Roda no homolog e na produção.
+// Também roda em todo push deste arquivo (ex.: depois de liberar a base no Notion, 21/12/2026).
 // O repositório é público: nenhuma oportunidade fica no código e o log só tem contagens (nunca nome de artista).
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
