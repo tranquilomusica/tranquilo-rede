@@ -29,7 +29,7 @@ const ops = linhas.map((p) => {
   const est = v('Estágio') || 'Proposta';
   const artista = String(v('Artista') || String(v('Oportunidade') || '').split(' — ')[0] || '').trim().slice(0, 200);
   const data = v('Data da próxima ação');
-  return { notion_id: p.id, artista, etapa: R.DO_NOTION[est] || 'iniciado', conferir: R.CONFERIR_NOTION[est] || null,
+  return { notion_id: p.id, artista, etapa: R.DO_NOTION[est] || 'abordagem', conferir: R.CONFERIR_NOTION[est] || null,
     cidades: String(v('Cidades de interesse') || '').slice(0, 1000), interlocutor: R.semContato(String(v('Interlocutor') || '')).slice(0, 200),
     proxima_acao: String(v('Próxima ação') || '').slice(0, 300), proxima_data: typeof data === 'string' ? data.slice(0, 10) : (data?.start || '').slice(0, 10),
     notas: R.semContato([v('Fatos verificados'), v('Objetivo do artista') && `Objetivo: ${v('Objetivo do artista')}`, v('Compromissos') && `Combinados: ${v('Compromissos')}`].filter(Boolean).join('\n')).slice(0, 4000),
@@ -50,7 +50,18 @@ for (const [nome, ref] of alvos) {
         returning id`);
       novos += r.length;
     }
+    // v50 (roteiro V7): quem veio do Notion e ninguém mexeu ainda (só a entrada no histórico) ganha a etapa nova, mais fiel
+    // ao estágio do Notion. Depois que a Isa salva, o portal manda e a importação não toca mais.
+    let ajustados = 0;
+    const [v7] = await sql(`select exists (select 1 from information_schema.columns where table_name = 'crm_artistas' and column_name = 'objecao') as ok`);
+    if (v7?.ok) for (const o of ops) {
+      const r = await sql(`update crm_artistas c set etapa = ${lit(o.etapa)}, conferir = ${lit(o.conferir)}
+        where c.notion_id = ${lit(o.notion_id)} and c.etapa <> ${lit(o.etapa)} and c.atualizado_por is null
+          and (select count(*) from crm_etapas_log l where l.artista_id = c.id and l.por is not null) = 0
+        returning c.id`);
+      ajustados += r.length;
+    }
     const [c] = await sql(`select count(*)::int as n from crm_artistas`);
-    await fim(`${nome}: ${novos} importados agora · ${c.n} artistas no CRM`);
+    await fim(`${nome}: ${novos} importados agora · ${ajustados} passados para as etapas do roteiro · ${c.n} artistas no CRM`);
   } catch (e) { await fim(`${nome}: banco indisponível (${String(e.message).slice(0, 40)})`); }
 }

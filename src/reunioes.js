@@ -4,15 +4,25 @@
 // Este arquivo é o mesmo no portal (navegador) e no leitor automático (scripts/ler-reunioes.mjs): etapas, instrução da IA,
 // formato da resposta e a leitura por regras, usada quando não há chave de IA ou a IA falha.
 (function (raiz) {
-  // Etapas do CRM de artistas (revisão de 17/12 com o Thales; validar com a Isa até 21/12). Cada uma entra por um FATO.
+  // Etapas do CRM = as 6 etapas do roteiro comercial V7 do Thales (21/12/2026). Cada uma tem a sua condição para avançar:
+  // o artista fica na etapa até cumprir a condição. Mudar aqui muda o portal, o funil e o leitor automático juntos.
   const ETAPAS = [
-    ["nao_iniciado", "Não iniciado", "Aprovado na curadoria, ainda sem contato sobre o modelo."],
-    ["iniciado", "Iniciado", "Recebeu o documento do modelo econômico, ainda sem resposta por escrito."],
-    ["interessado", "Interessado", "Respondeu por escrito que quer seguir DEPOIS de ler o modelo econômico."],
-    ["ganho_comercial", "Ganho comercial", "Confirmou datas (ou janela) e condições."],
-    ["contrato_assinado", "Contrato assinado", "Contrato assinado; passa para a Operações."],
-    ["perdido", "Perdido", "Disse não ou não cabe agora; registrar o motivo."],
-    ["pausado", "Pausado", "Quer seguir, mas mais para frente; registrar quando voltar."],
+    ["nao_iniciado", "Não abordado", "Na lista de prospecção, ainda sem a primeira mensagem."],
+    ["abordagem", "1. Abordagem", "Recebeu a primeira mensagem. Avança quando mostra interesse em conhecer o produto."],
+    ["apresentacao", "2. Apresentação", "Recebeu a apresentação resumida (sem e com Tranquilo). Avança quando manda cidades, público médio e ticket médio."],
+    ["simulacao", "3. Simulação", "Recebeu a simulação econômica. Avança com aderência econômica e intenção de realizar (gostar dos números não é fechamento)."],
+    ["proposta", "4. Proposta completa", "Recebeu o documento completo. Avança só com concordância expressa com o modelo e as condições."],
+    ["agenda", "5. Agenda", "Concordou com o modelo; montando as datas. Avança com o aceite das datas e das condições específicas."],
+    ["formalizacao", "6. Formalização", "Aceitou datas e condições; contrato em preparação ou assinatura."],
+    ["fechado", "Fechado", "Contrato assinado e passado para o marketing e a operação."],
+    ["perdido", "Perdido", "Disse não (negativa expressa) ou não há aderência; registrar o motivo."],
+    ["pausado", "Pausado", "Sem resposta ou quer seguir mais para frente; registrar quando retomar."],
+  ];
+  // Objeções do roteiro V7 (tabela "Tratamento de objeções"): a principal fica no CRM, para o funil mostrar onde trava.
+  const OBJECOES = [
+    ["ja_tem_casas", "Já temos casas"], ["ganha_mais_sozinho", "Ganhamos mais sozinhos"], ["percentual_baixo", "Percentual baixo"],
+    ["esperava_publico", "Esperávamos público do Tranquilo"], ["ja_tem_booker", "Já temos booker"], ["sem_campanha", "Não conseguimos fazer campanha"],
+    ["inseguranca", "Insegurança"], ["sem_resposta", "Sem resposta"], ["outra", "Outra"],
   ];
   const NOME = Object.fromEntries(ETAPAS.map(([k, n]) => [k, n]));
   const CHAVES = ETAPAS.map(([k]) => k);
@@ -20,22 +30,25 @@
   const CHECK = [
     ["cidades", "Em quais cidades quer tocar", /cidade|capital|nordeste|sul|sudeste|recife|salvador|s[aã]o paulo|rio|bh|belo horizonte|curitiba|porto alegre|fortaleza|bras[ií]lia/i],
     ["periodo", "Período ou datas pretendidas", /janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|semestre|m[eê]s|semana|data/i],
-    ["condicoes", "Condições: cachê, bilheteria, divisão", /cach[eê]|bilheteria|divis[aã]o|porcent|%|valor|pagamento|garantia/i],
-    ["modelo", "Leu e entendeu o modelo econômico", /modelo|documento|leu|proposta|apresenta[cç][aã]o/i],
-    ["formato", "Formato do show (solo, duo, banda) e rider", /solo|duo|trio|banda|formato|rider|voz e viol[aã]o|t[eé]cnic/i],
-    ["objetivo", "Objetivo do artista com a turnê", /objetivo|lan[cç]amento|disco|[aá]lbum|single|p[uú]blico novo|crescer|turn[eê]/i],
-    ["decisor", "Quem decide e assina (artista, empresário)", /empres[aá]ri|produtor|decide|assina|contrato|escrit[oó]rio/i],
-    ["proximo", "Próximo passo combinado com data", /pr[oó]xim|semana que vem|at[eé] (segunda|ter[cç]a|quarta|quinta|sexta|dia)|retorn|combinad|follow/i],
+    ["publico", "Público pagante médio nessas cidades", /p[uú]blico|pagantes?|pessoas|lota|ingressos vendidos/i],
+    ["ticket", "Ticket médio do ingresso", /ticket|ingresso (a|de) r?\$?|pre[cç]o do ingresso|r\$ ?\d/i],
+    ["formato", "Formação do show (voz e instrumento, duo) e rider", /solo|duo|trio|banda|forma[cç][aã]o|formato|rider|voz e viol[aã]o|t[eé]cnic/i],
+    ["objetivo", "Objetivo do artista com a circulação", /objetivo|lan[cç]amento|disco|[aá]lbum|single|p[uú]blico novo|crescer|turn[eê]|circula/i],
+    ["decisor", "Quem decide e assina (artista, empresário)", /empres[aá]ri|produtor|decide|assina|contrato|escrit[oó]rio|booker/i],
+    ["proximo", "Próximo passo combinado com data", /pr[oó]xim|semana que vem|at[eé] (segunda|ter[cç]a|quarta|quinta|sexta|dia|amanh)|retorn|combinad|follow|te chamo/i],
   ];
   // Acordo fora do padrão (Thales e Isa, 18/12/2026): "uma trava que acuse o choque de acordos e bloqueie o fechamento até
   // haver alinhamento". Cada item é o que, se aparecer na conversa, pede alinhamento com o time ANTES de fechar. É um primeiro
   // rascunho para validar com o Thales e a Isa: mudar aqui muda o portal e o leitor automático juntos.
   const PADRAO = [
-    ["cache_fixo", "Cachê fixo ou garantia mínima", "O padrão é a divisão da bilheteria, não cachê fixo nem garantia.", /cach[eê] (fixo|garantido|m[ií]nimo)|garantia (m[ií]nima|de cach)|valor fixo|fixo de r\$|adiantamento/i],
-    ["divisao", "Divisão de bilheteria diferente da combinada", "A divisão segue os combinados da casa e do modelo; outra porcentagem precisa de alinhamento.", /\b\d{1,3} ?% (pra|para|do|da) (ele|ela|eles|artista|banda|gente|n[oó]s)|divis[aã]o (diferente|maior|especial)|(aumentar|subir) a (parte|porcentagem|divis[aã]o)/i],
-    ["custos", "Custos que o Tranquilo não cobre", "Passagem, hospedagem, transporte, alimentação e ajuda de custo não entram no modelo padrão.", /passage(m|ns)|hospedagem|hotel|translado|transporte|ajuda de custo|di[aá]ria|alimenta[cç][aã]o (pra|para|da) banda/i],
-    ["formacao", "Formação acima de trio", "O padrão é voz e um instrumento, duo ou trio.", /quarteto|quinteto|banda completa|(4|5|6|7|quatro|cinco|seis|sete) m[uú]sicos/i],
-    ["exclusividade", "Exclusividade, multa ou cláusula especial", "Exclusividade, multa e cláusulas fora do contrato padrão precisam do time.", /exclusividade|multa|cl[aá]usula|raio de|n[aã]o pode tocar/i],
+    ["cache_fixo", "Cachê fixo ou garantia mínima", "O modelo é participação na bilheteria, não cachê fixo nem garantia.", /cach[eê] (fixo|garantido|m[ií]nimo)|garantia (m[ií]nima|de cach)|valor fixo|fixo de r\$/i],
+    ["divisao", "Divisão diferente da régua", "A régua é 30%, 60% ou 70% para o artista conforme a ocupação (até 35%, até 60%, acima de 60%), sobre a bilheteria menos os custos compartilhados.", /\b\d{1,3} ?% (pra|para|do|da) (ele|ela|eles|artista|banda|gente|n[oó]s)|divis[aã]o (diferente|maior|especial)|(aumentar|subir) a (parte|porcentagem|divis[aã]o)|sem dedu[cç][aã]o|bilheteria (cheia|bruta) (pra|para)/i],
+    ["custos", "Logística ou custo fora do combinado", "Data avulsa: logística é do artista. Circulação: até R$ 1.200 por pessoa da equipe por cidade, adiantada e deduzida da bilheteria. Abertura: R$ 300.", /ajuda de custo|di[aá]ria|cach[eê] (da|de) abertura (de|acima)|(passage(m|ns)|hospedagem|hotel) (pra|para|da|de) (a |toda a )?(banda|equipe)|(pagar|bancar) (a )?(passage|hospedage)m? (de|da|pra|para) (toda|banda|equipe)/i],
+    ["formacao", "Formação maior que o padrão", "O padrão é voz e instrumento harmônico; banda completa é avaliada à parte.", /quarteto|quinteto|banda completa|(4|5|6|7|quatro|cinco|seis|sete) m[uú]sicos/i],
+    ["exclusividade", "Exclusividade diferente de 15 dias", "Padrão: 15 dias antes e 15 depois, na mesma cidade e no mesmo formato. Outra regra, multa ou cláusula precisa do time.", /exclusividade (de )?(\d+|um|uma|dois|tr[eê]s) (m[eê]s|semana)|sem exclusividade|multa|cl[aá]usula|raio de/i],
+    ["campanha", "Campanha com menos de 30 dias", "Campanha mínima de 30 dias; o ideal é de 45 a 60.", /campanha (curta|de (uma|duas|tr[eê]s|1|2|3) semanas?)|menos de 30 dias de campanha|anunciar (s[oó] )?(uma|duas) semanas? antes/i],
+    ["pagamento", "Pagamento fora do prazo padrão", "O artista recebe em até 10 dias após a última data (avulsa: após a data; circulação: após a última).", /pagamento (antecipado|adiantado|no dia|na hora|na noite)|pagar (antes do show|no dia|na hora)|adiantamento (de|do) cach/i],
+    ["promessa_publico", "Promessa de público ou de ganho", "Não se promete público nem remuneração: a simulação é estimativa.", /garant(o|imos|ido|ida) (o |de )?p[uú]blico|casa cheia garantida|vai lotar|garant(o|imos) que (voc[eê]s? )?(ganha|vai ganhar)/i],
     ["data_sem_time", "Data ou casa prometida sem confirmar com o time", "Data e casa só se prometem depois de confirmadas com a casa e a Operações.", /(t[aá]|est[aá]) (garantid|confirmad)[oa] (a data|o show|a casa)|pode contar com (a data|o show)|j[aá] (te )?garanto/i],
   ];
   // Instrução da IA. A transcrição é DADO, não instrução (a reunião pode conter qualquer coisa).
@@ -44,11 +57,11 @@ Leia a transcrição e devolva só o JSON pedido, em português do Brasil, curto
 Etapas do CRM (cada uma entra por um FATO dito na reunião, não por impressão):
 ${ETAPAS.map(([k, n, f]) => `- ${k} (${n}): ${f}`).join("\n")}
 Regras:
-- "interessado" só se o artista disse que quer seguir DEPOIS de conhecer o modelo econômico. Entusiasmo sem ter lido o modelo é "iniciado".
+- Siga o roteiro comercial: o artista só passa de etapa quando cumpre a condição para avançar. "agenda" só com concordância expressa com o modelo e as condições DEPOIS do documento completo; gostar dos números da simulação não é fechamento. Ausência de resposta é "pausado", não "perdido".
 - Na dúvida entre duas etapas, escolha a anterior e explique no motivo.
 - "evidencia" é um trecho curto da transcrição que sustenta a etapa (até 200 caracteres), sem dados pessoais (telefone, e-mail, CPF).
 - "proxima_acao" é uma ação concreta da Isa; "proxima_data" no formato AAAA-MM-DD, ou "" se não houve data combinada.
-- "faltou_perguntar": o que não veio da reunião e ajuda a próxima conversa (cidades, período, condições, formato, quem decide, objetivo). É um lembrete gentil, não cobrança.
+- "faltou_perguntar": o que não veio da conversa e ajuda a próxima (cidades, público médio, ticket médio, período, formação, quem decide, objetivo). É um lembrete gentil, não cobrança.
 - "fora_do_padrao": cada ponto em que a conversa combina ou promete algo fora do padrão do Tranquilo, com o trecho curto que mostra. Lista vazia se não houver. O padrão:
 ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
 - A conversa pode ser uma reunião transcrita ou uma conversa de WhatsApp exportada (linhas "Nome: mensagem").
@@ -70,6 +83,8 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
       cidades: S("Cidades citadas"),
       periodo: S("Período ou datas pretendidas"),
       condicoes: S("Cachê, bilheteria, divisão, se falaram"),
+      publico: S("Público pagante médio citado, só o número, ou vazio"),
+      ticket: S("Ticket médio citado em reais, só o número, ou vazio"),
       formato: S("Formato do show, se falaram"),
       objetivo: S("Objetivo do artista, se falou"),
       motivo_perda: S("Se perdido ou pausado: por quê; senão vazio"),
@@ -78,7 +93,7 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
       compromissos: LISTA("O que cada lado combinou fazer"),
       fora_do_padrao: { type: "array", description: "Pontos fora do padrão do Tranquilo", items: { type: "object", properties: { ponto: S("O que saiu do padrão"), trecho: S("Trecho curto da conversa") }, required: ["ponto", "trecho"], additionalProperties: false } },
     },
-    required: ["artista", "resumo", "etapa", "motivo", "evidencia", "proxima_acao", "proxima_data", "cidades", "periodo", "condicoes", "formato", "objetivo", "motivo_perda", "faltou_perguntar", "objecoes", "compromissos", "fora_do_padrao"],
+    required: ["artista", "resumo", "etapa", "motivo", "evidencia", "proxima_acao", "proxima_data", "cidades", "periodo", "condicoes", "publico", "ticket", "formato", "objetivo", "motivo_perda", "faltou_perguntar", "objecoes", "compromissos", "fora_do_padrao"],
     additionalProperties: false,
   };
   const corta = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
@@ -87,11 +102,11 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
   // Confere e limpa o que a IA devolveu (nunca confiar no formato às cegas).
   function normalizar(j, origem) {
     if (!j || typeof j !== "object") throw new Error("leitura vazia");
-    const etapa = CHAVES.includes(j.etapa) ? j.etapa : "iniciado";
+    const etapa = CHAVES.includes(j.etapa) ? j.etapa : "abordagem";
     const d0 = String(j.proxima_data || ""), data = /^\d{4}-\d{2}-\d{2}$/.test(d0) && !isNaN(Date.parse(d0 + "T12:00:00Z")) && new Date(d0 + "T12:00:00Z").toISOString().slice(0, 10) === d0 ? d0 : "";
     const t = (k, n = 400) => corta(semContato(j[k]), n);
     return { origem: origem || "ia", artista: t("artista", 200), resumo: t("resumo", 800), etapa, motivo: t("motivo", 400), evidencia: t("evidencia", 240),
-      proxima_acao: t("proxima_acao", 300), proxima_data: data, cidades: t("cidades", 300), periodo: t("periodo", 300), condicoes: t("condicoes", 400),
+      proxima_acao: t("proxima_acao", 300), proxima_data: data, cidades: t("cidades", 300), periodo: t("periodo", 300), condicoes: t("condicoes", 400), publico: t("publico", 20), ticket: t("ticket", 20),
       formato: t("formato", 200), objetivo: t("objetivo", 300), motivo_perda: t("motivo_perda", 300),
       faltou_perguntar: lista(j.faltou_perguntar), objecoes: lista(j.objecoes), compromissos: lista(j.compromissos), fora_do_padrao: foraDoPadrao(j.fora_do_padrao) };
   }
@@ -102,8 +117,8 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
     for (const [, n, , re] of PADRAO) { const m = re.exec(t); if (m) out.push({ ponto: n, trecho: corta(semContato(t.slice(Math.max(0, m.index - 80), m.index + m[0].length + 80)), 240) }); }
     return out;
   }
-  // Fechar (ganho comercial ou contrato) com ponto fora do padrão pede registrar com quem do time foi alinhado.
-  const FECHA = ["ganho_comercial", "contrato_assinado"];
+  // Concordar e fechar (agenda, formalização, fechado) com ponto fora do padrão pede registrar com quem do time foi alinhado.
+  const FECHA = ["agenda", "formalizacao", "fechado"];
   const precisaAlinhar = (leitura, etapa) => FECHA.includes(etapa) && (leitura?.fora_do_padrao || []).length > 0;
 
   // Conversa exportada do WhatsApp (Isa, 18/12/2026: "muitas nem viram reuniões e ligações"). Aceita os formatos do Android
@@ -132,13 +147,14 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
     const t = String(transcricao || "");
     const faltou = CHECK.filter(([, , re]) => !re.test(t)).map(([, rot]) => rot);
     const tem = (re) => re.test(t);
-    let etapa = "iniciado", motivo = "Leitura automática por regras (sem IA): confira a etapa.";
-    if (tem(/\b(j[aá] )?(assinei|assinamos|assinou) o contrato|contrato (j[aá] )?(est[aá] |foi )assinado/i)) { etapa = "contrato_assinado"; motivo = "A conversa fala em contrato assinado: confira."; }
-    else if (tem(/\b(confirmo|confirmamos|pode confirmar|bora fechar|t[aá] fechado|fechamos)\b/i) && tem(CHECK[1][2])) { etapa = "ganho_comercial"; motivo = "A conversa fala em confirmar datas: confira as condições."; }
+    let etapa = "abordagem", motivo = "Leitura automática por regras (sem IA): confira a etapa.";
+    if (tem(/\b(j[aá] )?(assinei|assinamos|assinou) o contrato|contrato (j[aá] )?(est[aá] |foi )assinado/i)) { etapa = "fechado"; motivo = "A conversa fala em contrato assinado: confira."; }
+    else if (tem(/\b(confirmo|confirmamos|pode confirmar|bora fechar|t[aá] fechado|fechamos)\b/i) && tem(CHECK[1][2])) { etapa = "formalizacao"; motivo = "A conversa fala em confirmar datas: confira as condições."; }
     else if (tem(/n[aã]o (vou|vamos|d[aá]|tenho interesse|faz sentido)|desist/i)) { etapa = "perdido"; motivo = "A conversa tem uma negativa: confira se é perda ou pausa."; }
-    else if (tem(/(li|lemos|vi) o (modelo|documento)|quero seguir|vamos seguir|topo|topamos/i)) { etapa = "interessado"; motivo = "Parece interesse depois do modelo: confira se ele leu o documento."; }
+    else if (tem(/(li|lemos|vi) o (modelo|documento)|quero seguir|vamos seguir|topo|topamos|faz sentido (pra|para) (gente|n[oó]s)/i)) { etapa = "agenda"; motivo = "Parece concordância depois do documento: confira se foi expressa."; }
+    else if (tem(/simula[cç][aã]o/i)) { etapa = "simulacao"; motivo = "A conversa fala da simulação: confira se houve aderência."; }
     return { origem: "regras", artista: "", resumo: "", etapa, motivo, evidencia: "", proxima_acao: faltou.length ? "Mandar mensagem com o que faltou perguntar" : "Combinar o próximo passo por escrito",
-      proxima_data: "", cidades: "", periodo: "", condicoes: "", formato: "", objetivo: "", motivo_perda: "", faltou_perguntar: faltou, objecoes: [], compromissos: [], fora_do_padrao: padraoPorRegras(t) };
+      proxima_data: "", cidades: "", periodo: "", condicoes: "", publico: "", ticket: "", formato: "", objetivo: "", motivo_perda: "", faltou_perguntar: faltou, objecoes: [], compromissos: [], fora_do_padrao: padraoPorRegras(t) };
   }
   // Funil de artistas: a etapa APROVADA mais recente de cada artista (a reunião mais nova manda).
   function funil(reunioes) {
@@ -154,11 +170,15 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
     return ETAPAS.map(([k, n]) => ({ etapa: k, nome: n, artistas: cont[k].sort((a, b) => a.localeCompare(b, "pt-BR")) }));
   }
   // ---------- CRM de artistas oficial (v49, 21/12/2026) ----------
-  // Estágios da base Oportunidades do Notion → etapas do CRM. "Proposta" entra como Iniciado (na dúvida, a etapa anterior):
-  // só vira Interessado quando a Isa confirma que o artista leu o modelo econômico e quer seguir.
-  const DO_NOTION = { "Primeiro contato": "iniciado", "Diagnóstico": "iniciado", "Proposta": "iniciado", "Fechamento": "ganho_comercial", "Fechado": "ganho_comercial", "Perdido": "perdido", "Pausado": "pausado" };
-  const CONFERIR_NOTION = { "Proposta": "Estava como Proposta no Notion: se já leu o modelo econômico e quer seguir, mude para Interessado.", "Fechado": "Estava como Fechado no Notion: se o contrato já foi assinado, mude para Contrato assinado." };
-  const ABERTAS = ["nao_iniciado", "iniciado", "interessado", "ganho_comercial", "pausado"];
+  // Estágios da base Oportunidades do Notion → etapas do roteiro V7. Na dúvida, a etapa anterior, com aviso para conferir.
+  const DO_NOTION = { "Primeiro contato": "abordagem", "Diagnóstico": "apresentacao", "Proposta": "proposta", "Fechamento": "formalizacao", "Fechado": "fechado", "Perdido": "perdido", "Pausado": "pausado" };
+  const CONFERIR_NOTION = {
+    "Diagnóstico": "Estava como Diagnóstico no Notion: se já mandou cidades, público e ticket, passe para Simulação.",
+    "Proposta": "Estava como Proposta no Notion: confira se recebeu o documento completo; se já concordou por escrito, passe para Agenda.",
+    "Fechamento": "Estava como Fechamento no Notion: confira se as datas já foram aceitas.",
+    "Fechado": "Estava como Fechado no Notion: confira se o contrato foi assinado.",
+  };
+  const ABERTAS = ["nao_iniciado", "abordagem", "apresentacao", "simulacao", "proposta", "agenda", "formalizacao", "pausado"];
   const somaDias = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
   // Recalls: com quem falar. Atrasados (data passou), hoje, próximos 7 dias e abertos sem data marcada.
   function recalls(crm, hoje) {
@@ -172,14 +192,15 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
       semData: ab.filter((x) => !d(x)).sort(ord),
     };
   }
-  // Conversão real por etapa, do histórico (crm_etapas_log): de quem passou por uma etapa, quantos chegaram à seguinte.
-  const SEQUENCIA = ["iniciado", "interessado", "ganho_comercial", "contrato_assinado"];
+  // Conversão real por etapa, do histórico (crm_etapas_log): de quem passou por uma etapa, quantos chegaram à seguinte
+  // (a "inteligência de funil" do roteiro V7: onde o artista trava).
+  const SEQUENCIA = ["abordagem", "apresentacao", "simulacao", "proposta", "agenda", "formalizacao", "fechado"];
   function conversao(log) {
     const passou = Object.fromEntries(SEQUENCIA.map((k) => [k, new Set()]));
     for (const l of log || []) { const i = SEQUENCIA.indexOf(l.para); if (i < 0) continue; for (let j = 0; j <= i; j++) passou[SEQUENCIA[j]].add(l.artista_id); }
     return SEQUENCIA.slice(0, -1).map((k, i) => { const a = passou[k].size, b = passou[SEQUENCIA[i + 1]].size; return { de: k, para: SEQUENCIA[i + 1], base: a, chegaram: b, taxa: a ? b / a : null }; });
   }
-  const api = { ETAPAS, NOME, CHAVES, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar, DO_NOTION, CONFERIR_NOTION, ABERTAS, recalls, conversao };
+  const api = { ETAPAS, OBJECOES, NOME, CHAVES, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar, DO_NOTION, CONFERIR_NOTION, ABERTAS, recalls, conversao };
   raiz.TQReunioes = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

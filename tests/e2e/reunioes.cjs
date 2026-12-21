@@ -34,11 +34,11 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     // 2. Abrir e revisar
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(400);
     let t = await tudo();
-    ok(/Etapa sugerida: Interessado/.test(t) && /O que faltou perguntar/.test(t) && /cachê/i.test(t), 'leitura mostra a etapa sugerida e o checklist do que faltou (condições)');
+    ok(/Etapa sugerida: 5\. Agenda/.test(t) && /O que faltou perguntar/.test(t) && /ticket médio/i.test(t), 'leitura mostra a etapa sugerida (roteiro V7) e o checklist do que faltou (público e ticket)');
     ok(!!(await p.$('#rcMsg')) && /Oi, Teago!/.test(await p.inputValue('#rcMsg')), 'mensagem pronta com o que faltou, para o interlocutor');
     await p.selectOption('#rcEtapa', 'perdido'); await p.fill('#rcMotivo', ''); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(200);
     ok(/motivo/.test(await p.textContent('[data-reun] .err')), 'perdido sem motivo não aprova');
-    await p.selectOption('#rcEtapa', 'interessado'); await p.fill('#rcAcao', 'Mandar a rota de março'); await p.fill('#rcData', '2026-12-22');
+    await p.selectOption('#rcEtapa', 'proposta'); await p.fill('#rcAcao', 'Mandar a rota de março'); await p.fill('#rcData', '2026-12-22');
     await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(600);
     t = await tudo();
     ok(/1 no CRM/.test(t) && !(await p.$('#rcEtapa')), 'aprovou: volta à lista e o artista entra no CRM');

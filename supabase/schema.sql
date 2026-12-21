@@ -4766,3 +4766,57 @@ drop policy if exists crm_log_ler on crm_etapas_log;
 create policy crm_log_ler on crm_etapas_log for select using (area_ok('agenda'));
 revoke all on crm_etapas_log from anon, authenticated;
 grant select on crm_etapas_log to authenticated;
+
+-- ============================================================================================================
+-- v50 (21/12/2026, roteiro comercial V7 do Thales): o CRM e as reuniões passam a usar as 6 etapas do roteiro, cada uma
+-- com a sua condição para avançar: abordagem › apresentação › simulação › proposta completa › agenda › formalização,
+-- mais "fechado" (contrato assinado), "perdido" (disse não) e "pausado" (sem resposta ou para depois). Novos campos do
+-- roteiro: origem do contato, público médio, ticket médio e objeção principal. Etapas antigas são convertidas.
+-- ============================================================================================================
+alter table crm_artistas drop constraint if exists crm_artistas_etapa_check;
+alter table reunioes_comerciais drop constraint if exists reunioes_comerciais_etapa_final_check;
+alter table crm_artistas add column if not exists origem_contato text;
+alter table crm_artistas add column if not exists publico_medio int;
+alter table crm_artistas add column if not exists ticket_medio numeric(10, 2);
+alter table crm_artistas add column if not exists objecao text;
+
+create or replace function crm_etapa_v7(e text) returns text language sql immutable as $$
+  select case e when 'iniciado' then 'abordagem' when 'interessado' then 'proposta' when 'ganho_comercial' then 'agenda'
+    when 'contrato_assinado' then 'fechado' else e end
+$$;
+update crm_artistas set etapa = crm_etapa_v7(etapa) where etapa in ('iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado');
+update crm_etapas_log set de = crm_etapa_v7(de) where de in ('iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado');
+update crm_etapas_log set para = crm_etapa_v7(para) where para in ('iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado');
+update reunioes_comerciais set etapa_final = crm_etapa_v7(etapa_final) where etapa_final in ('iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado');
+update reunioes_comerciais set leitura = jsonb_set(leitura, '{etapa}', to_jsonb(crm_etapa_v7(leitura ->> 'etapa')))
+  where leitura ->> 'etapa' in ('iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado');
+
+alter table crm_artistas alter column etapa set default 'abordagem';
+alter table crm_artistas add constraint crm_artistas_etapa_check check (etapa in ('nao_iniciado', 'abordagem', 'apresentacao', 'simulacao', 'proposta', 'agenda', 'formalizacao', 'fechado', 'perdido', 'pausado'));
+alter table reunioes_comerciais add constraint reunioes_comerciais_etapa_final_check check (etapa_final is null or etapa_final in ('nao_iniciado', 'abordagem', 'apresentacao', 'simulacao', 'proposta', 'agenda', 'formalizacao', 'fechado', 'perdido', 'pausado'));
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'crm_campos_v7_ok') then
+    alter table crm_artistas add constraint crm_campos_v7_ok check (
+      (origem_contato is null or length(origem_contato) <= 200)
+      and (publico_medio is null or publico_medio between 0 and 100000)
+      and (ticket_medio is null or ticket_medio between 0 and 10000)
+      and (objecao is null or objecao in ('ja_tem_casas', 'ganha_mais_sozinho', 'percentual_baixo', 'esperava_publico', 'ja_tem_booker', 'sem_campanha', 'inseguranca', 'sem_resposta', 'outra')));
+  end if;
+end $$;
+drop index if exists crm_artistas_recall_idx;
+create index if not exists crm_artistas_recall_v7_idx on crm_artistas (proxima_data) where etapa not in ('fechado', 'perdido');
+
+-- Trava de acordo fora do padrão: vale ao aprovar a partir da concordância expressa (agenda, formalização, fechado).
+create or replace function reuniao_trava_padrao() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  if new.status = 'aprovada' and new.etapa_final in ('agenda', 'formalizacao', 'fechado') then
+    if jsonb_typeof(new.leitura -> 'fora_do_padrao') = 'array' then n := jsonb_array_length(new.leitura -> 'fora_do_padrao'); end if;
+    if n > 0 and coalesce(trim(new.alinhado), '') = '' then
+      raise exception 'Acordo fora do padrão: alinhe com o time e escreva com quem antes de fechar.';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function reuniao_trava_padrao() from public, anon, authenticated;

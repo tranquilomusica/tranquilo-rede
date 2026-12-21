@@ -1,5 +1,5 @@
 // v48 (Thales e Isa, 18/12/2026): a Isa envia a conversa exportada do WhatsApp; acordo fora do padrão aparece em vermelho e só
-// fecha (Ganho comercial) depois de registrar com quem do time foi alinhado. Modo demonstração, no celular.
+// fecha (Agenda, depois de concordar) depois de registrar com quem do time foi alinhado. Modo demonstração, no celular.
 const { chromium } = require('playwright');
 const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok = (c, m) => { res.push((c ? 'OK    ' : 'FALHA ') + m); if (!c) process.exitCode = 1; };
 (async () => {
@@ -32,8 +32,8 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     ok(/WhatsApp/i.test(lista) && /fora do padrão/i.test(lista), 'na lista: selo WhatsApp e fora do padrão');
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(400);
     const t = await tudo();
-    ok(!!(await p.$('[data-reun-padrao]')) && /Cachê fixo ou garantia mínima/.test(t) && /Custos que o Tranquilo não cobre/.test(t), 'alerta vermelho com cada ponto fora do padrão');
-    await p.selectOption('#rcEtapa', 'ganho_comercial'); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(300);
+    ok(!!(await p.$('[data-reun-padrao]')) && /Cachê fixo ou garantia mínima/.test(t) && /Logística ou custo fora do combinado/.test(t), 'alerta vermelho com cada ponto fora do padrão');
+    await p.selectOption('#rcEtapa', 'agenda'); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(300);
     ok(/fora do padrão/i.test(await p.textContent('[data-reun] .err')), 'Ganho comercial sem alinhamento não aprova');
     await p.fill('#rcAlinhado', 'Thales, 18/12: liberou o hotel, cachê segue na divisão'); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(600);
     ok(/Aprovada/.test(await tudo()), 'com o alinhamento registrado, aprova');

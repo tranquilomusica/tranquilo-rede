@@ -228,8 +228,8 @@
   // vêm das reuniões aprovadas e dos contratos no portal (Artistas › Reuniões comerciais; Contratos e documentos).
   const ETAPAS_ART = [
     ["nao_iniciado", "Ainda não abordados", "", "Na lista de prospecção e sem proposta no Notion."],
-    ["em_conversa", "Em conversa", "", "Têm proposta em negociação e ainda não confirmaram data (iniciados e interessados)."],
-    ["ganho", "Ganho comercial", "b-good", "Confirmaram pelo menos uma data (artista confirmou no Notion)."],
+    ["em_conversa", "Em conversa", "", "Têm proposta de data em negociação e ainda não confirmaram (etapas 1 a 5 do roteiro comercial)."],
+    ["ganho", "Ganho comercial", "b-good", "Confirmaram pelo menos uma data (formalização ou fechado no roteiro comercial)."],
     ["parado", "Parados ou não seguem", "b-crit", "Todas as propostas futuras estão travadas ou marcadas como Não segue."],
   ];
   const ORDEM_ART = { parado: 1, em_conversa: 2, ganho: 3 };
@@ -323,7 +323,7 @@
     }).join("");
     const ref = histA.artistas ? `Nos últimos ${histA.meses} meses, ${histA.fizeram} de ${histA.artistas} artistas com proposta fizeram pelo menos uma data (${pct(histA.conversao)})${histA.datasPorTri ? `, e quem fez show fez em média ${histA.datasPorTri.toFixed(1).replace(".", ",")} datas por trimestre` : ""}. Isso conta só quem já chegou ao calendário: a conversão de quem ainda está em conversa é menor, por isso o padrão fica entre 20% e 60%.` : "Ainda não há histórico suficiente de artistas com proposta: use os valores como estimativa.";
     const opt = (vals, atual, f) => vals.map((v) => `<option value="${v}"${Math.abs(v - atual) < 0.001 ? " selected" : ""}>${f(v)}</option>`).join("");
-    return `<h2>Funil de artistas</h2><p class="sub">Separado do funil de eventos: em que etapa está cada artista, pela melhor proposta futura no Notion. Passe o mouse ou clique para ver quem. ${total} ${total === 1 ? "artista com proposta" : "artistas com proposta"} daqui para frente, mais ${g.nao_iniciado.length} na lista de prospecção.</p>
+    return `<h2>Funil de artistas</h2><p class="sub">Separado do funil de eventos: em que etapa está cada artista, pela melhor proposta futura no Notion. Toque numa etapa para ver quem. A etapa de cada artista no roteiro comercial (abordagem, apresentação, simulação, proposta, agenda e formalização) fica em Artistas › CRM de artistas. ${total} ${total === 1 ? "artista com proposta" : "artistas com proposta"} daqui para frente, mais ${g.nao_iniciado.length} na lista de prospecção.</p>
     <div class="card"><div class="funil-etapas">${etapas}</div>
       <p class="muted" style="font-size:13px;margin:10px 0 0">Iniciado x Interessado (quem leu o modelo econômico e quer seguir) e Contrato assinado não estão no Notion: ficam nas reuniões aprovadas e nos contratos do portal (Artistas › Reuniões comerciais; Contratos e documentos).</p></div>
     <h2>Quantos artistas prospectar</h2><p class="sub">A conta de trás para frente, por trimestre: o que falta para a meta vira artistas a fechar e artistas a abordar. ${esc(ref)}</p>

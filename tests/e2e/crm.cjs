@@ -26,7 +26,7 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     await p.click('[data-crm-novo]'); await p.waitForTimeout(300);
     await p.click('[data-crm-salvar]'); await p.waitForTimeout(200);
     ok(/nome do artista/.test(await p.textContent('[data-crm] .err')), 'sem nome não salva');
-    await p.fill('#crmArt', 'Maglore'); await p.selectOption('#crmEtapa', 'interessado'); await p.fill('#crmAcao', 'Mandar a rota de março');
+    await p.fill('#crmArt', 'Maglore'); await p.selectOption('#crmEtapa', 'proposta'); await p.fill('#crmAcao', 'Mandar a rota de março');
     await p.click('[data-crm-adiar="2"]'); ok(!!(await p.inputValue('#crmData')), 'botão "2 dias" marca o recall');
     await p.evaluate(() => { document.querySelector('#crmData').value = new Date(Date.now() - 3 * 3600e3 - 2 * 864e5).toISOString().slice(0, 10); });
     await p.click('[data-crm-salvar]'); await p.waitForTimeout(600);
@@ -39,12 +39,12 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     await p.fill('#rcArt', 'Maglore'); await p.fill('#rcTr', 'Isa: oi! Teago: li o documento do modelo e quero seguir, bora fechar as datas de março em Recife e Salvador. Confirmamos.');
     await p.click('[data-reun-criar]'); await p.waitForTimeout(700);
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(400);
-    await p.selectOption('#rcEtapa', 'ganho_comercial'); await p.fill('#rcAcao', 'Mandar o contrato'); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(800);
+    await p.selectOption('#rcEtapa', 'agenda'); await p.fill('#rcAcao', 'Mandar o contrato'); await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(800);
     t = await tudo();
-    ok(/Ganho comercial/i.test(await p.textContent('#crmLista')) && /Mandar o contrato/.test(t), 'reunião aprovada leva a etapa e a próxima ação para o CRM');
+    ok(/5\. Agenda/i.test(await p.textContent('#crmLista')) && /Mandar o contrato/.test(t), 'reunião aprovada leva a etapa e a próxima ação para o CRM');
     await p.click('[data-crm-abrir]'); await p.waitForTimeout(400);
     t = await tudo();
-    ok(/Histórico de etapas/.test(t) && /Interessado → Ganho comercial/.test(t) && /Reuniões e conversas/.test(t), 'ficha do artista: histórico de etapas e reuniões');
+    ok(/Histórico de etapas/.test(t) && /4\. Proposta completa → 5\. Agenda/.test(t) && /Reuniões e conversas/.test(t), 'ficha do artista: histórico de etapas e reuniões');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sem rolagem lateral no celular');
   } catch (e) { ok(false, 'erro: ' + e.message); }
   ok(!erros.length, 'sem erro JS ' + erros.join(' | '));

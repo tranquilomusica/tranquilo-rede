@@ -5121,6 +5121,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
   // CRM de artistas oficial (v49, 21/12/2026): a base dos artistas em negociação sai do Notion e fica aqui. Recalls no topo
   // (com quem falar hoje), funil por etapa com a conversão real do histórico, e cada artista com etapa e próximo contato.
   function carregarCrm() { if (S.crm !== undefined) return; S.crm = null; Promise.all([api.crm(), api.crmLog().catch(() => [])]).then(([c, l]) => { S.crm = c || []; S.crmLog = l || []; render(); }).catch((e) => { S.crm = { erro: traduz(e.message || "") }; render(); }); }
+  const OBJ_NOME = (R) => Object.fromEntries((R.OBJECOES || []).map(([k, n]) => [k, n]));
   function blocoCrm(R) {
     const C = S.crm, hoje = hojeSP();
     if (C === undefined || C === null) { carregarCrm(); return carregando("o CRM"); }
@@ -5137,14 +5138,16 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const funil = `<div class="stats">${R.ETAPAS.filter(([k]) => !["perdido", "pausado"].includes(k) || por[k].length).map(([k, n]) => `<button type="button" class="kpi-btn${S.crmF === k ? " on" : ""}" data-crm-etapa="${k}" aria-pressed="${S.crmF === k}" title="${esc(por[k].join(", ") || "ninguém ainda")}">${kpi(String(por[k].length), n)}</button>`).join("")}</div>`;
     const cv = R.conversao(S.crmLog), comBase = cv.filter((c) => c.base >= 5);
     const conv = comBase.length ? `<p class="muted" style="font-size:13px">Conversão real (histórico do CRM): ${cv.map((c) => `${esc(R.NOME[c.de])} → ${esc(R.NOME[c.para])}: <b>${c.taxa == null ? "–" : Math.round(c.taxa * 100) + "%"}</b> (${c.chegaram} de ${c.base})`).join(" · ")}</p>` : `<p class="muted" style="font-size:13px">A conversão real por etapa aparece aqui quando houver pelo menos 5 artistas passando por cada etapa (o CRM guarda cada mudança).</p>`;
+    const objs = Object.entries(C.reduce((o, x) => (x.objecao ? ((o[x.objecao] = (o[x.objecao] || 0) + 1), o) : o), {})).sort((a, b) => b[1] - a[1]);
+    const trava = objs.length ? `<p class="muted" style="font-size:13px">Onde trava (objeção principal): ${objs.map(([k, n]) => `${esc(OBJ_NOME(R)[k] || k)} <b>${n}</b>`).join(" · ")}</p>` : "";
     const f = (S.crmF ||= "abertos"), vis = C.filter((x) => f === "todos" || (f === "abertos" ? R.ABERTAS.includes(x.etapa) : f === "conferir" ? !!x.conferir : x.etapa === f)).sort((a, b) => (d(a) || "9999").localeCompare(d(b) || "9999") || a.artista.localeCompare(b.artista, "pt-BR"));
     const nConf = C.filter((x) => x.conferir).length;
     const linha = (x) => `<div class="card" style="margin:0"><div class="row" style="align-items:flex-start"><span><b>${esc(x.artista)}</b>${x.cidades ? `<div class="muted" style="font-size:12px">${esc(String(x.cidades).split(",").slice(0, 4).join(",") + (String(x.cidades).split(",").length > 4 ? "…" : ""))}</div>` : ""}
-        <div style="font-size:13px;margin-top:2px">${esc(x.proxima_acao || "sem próxima ação")}${d(x) ? ` · <b>${dt(d(x))}</b>` : ""}</div></span>
-        <span>${x.conferir ? '<span class="badge b-warn">conferir</span> ' : ""}<span class="badge${x.etapa === "ganho_comercial" || x.etapa === "contrato_assinado" ? " b-good" : x.etapa === "perdido" ? " b-crit" : ""}">${esc(R.NOME[x.etapa] || x.etapa)}</span></span></div>
+        <div style="font-size:13px;margin-top:2px">${esc(x.proxima_acao || "sem próxima ação")}${d(x) ? ` · <b>${dt(d(x))}</b>` : ""}</div>${x.publico_medio || x.ticket_medio || x.objecao ? `<div class="muted" style="font-size:12px;margin-top:2px">${[x.publico_medio ? `público ~${x.publico_medio}` : "", x.ticket_medio ? `ticket R$ ${Number(x.ticket_medio).toLocaleString("pt-BR")}` : "", x.objecao ? `objeção: ${esc(OBJ_NOME(R)[x.objecao] || x.objecao)}` : ""].filter(Boolean).join(" · ")}</div>` : ""}</span>
+        <span>${x.conferir ? '<span class="badge b-warn">conferir</span> ' : ""}<span class="badge${["agenda", "formalizacao", "fechado"].includes(x.etapa) ? " b-good" : x.etapa === "perdido" ? " b-crit" : ""}">${esc(R.NOME[x.etapa] || x.etapa)}</span></span></div>
         <div class="barra-acoes" style="margin-top:8px"><button class="btn sm" data-crm-abrir="${esc(x.id)}">Abrir</button></div></div>`;
     return `${recalls}
-    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${C.length} no CRM · toque numa etapa para ver quem está nela</span></h3>${funil}${conv}
+    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${C.length} no CRM · as 6 etapas do roteiro comercial · toque numa etapa para ver quem está nela</span></h3>${funil}${conv}${trava}
     <div class="filters"><select id="crmF" aria-label="Filtrar artistas">${[["abertos", "Em negociação"], ["conferir", `Para conferir (${nConf})`], ...R.ETAPAS.map(([k, n]) => [k, n]), ["todos", "Todos"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
       <button class="btn sm" data-crm-novo>+ Artista</button><button class="btn sm ghost" data-crm-atualizar>Atualizar</button></div>
     <div class="list" id="crmLista">${vis.map(linha).join("") || vazio("Nada por aqui", C.length ? "Nenhum artista com este filtro." : "O CRM está vazio. A importação do Notion roda na próxima atualização; ou adicione em + Artista.")}</div>`;
@@ -5156,15 +5159,20 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     ${x.conferir ? `<div class="alert warn"><b>Conferir</b>${esc(x.conferir)} Ao salvar, o aviso sai.</div>` : ""}
     <div class="card" data-crm="${esc(x.id || "")}">
       ${novo ? `<label class="fcampo"><b>Artista</b><input id="crmArt" maxlength="200" placeholder="Ex.: Alessandra Leão"></label>` : ""}
-      <div class="fgrid"><label class="fcampo"><b>Etapa</b><select id="crmEtapa">${R.ETAPAS.map(([k, n, f]) => `<option value="${k}" title="${esc(f)}"${k === (x.etapa || "iniciado") ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <div class="fgrid"><label class="fcampo"><b>Etapa</b><select id="crmEtapa">${R.ETAPAS.map(([k, n, f]) => `<option value="${k}" title="${esc(f)}"${k === (x.etapa || "abordagem") ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       <label class="fcampo"><b>Próximo contato (recall)</b><input type="date" id="crmData" value="${esc(String(x.proxima_data || "").slice(0, 10))}"></label></div>
+      <p class="muted" id="crmCrit" style="font-size:13px;margin:-4px 0 8px"><b>Para avançar:</b> ${esc((R.ETAPAS.find(([k]) => k === (x.etapa || "abordagem")) || [])[2] || "")}</p>
       <div class="barra-acoes" style="margin:-4px 0 8px"><span class="muted" style="font-size:12px">Marcar para daqui a</span>${[[2, "2 dias"], [7, "1 semana"], [14, "2 semanas"]].map(([n, t]) => `<button class="btn sm ghost" data-crm-adiar="${n}">${t}</button>`).join("")}</div>
       <label class="fcampo"><b>Próxima ação</b><input id="crmAcao" maxlength="300" value="${esc(x.proxima_acao || "")}" placeholder="Ex.: mandar o documento do modelo econômico"></label>
       <div class="fgrid"><label class="fcampo"><b>Cidades</b><input id="crmCid" maxlength="1000" value="${esc(x.cidades || "")}"></label>
       <label class="fcampo"><b>Com quem fala</b><input id="crmCom" maxlength="200" value="${esc(x.interlocutor || "")}" placeholder="Ex.: o empresário"></label></div>
-      <label class="fcampo"><b>Motivo (se perdido ou pausado)</b><input id="crmMotivo" maxlength="300" value="${esc(x.motivo_perda || "")}"></label>
+      <div class="fgrid"><label class="fcampo"><b>Público pagante médio</b><input id="crmPub" type="number" min="0" max="100000" inputmode="numeric" value="${esc(x.publico_medio ?? "")}" placeholder="Ex.: 90"></label>
+      <label class="fcampo"><b>Ticket médio (R$)</b><input id="crmTicket" type="number" min="0" max="10000" step="0.01" inputmode="decimal" value="${esc(x.ticket_medio ?? "")}" placeholder="Ex.: 60"></label></div>
+      <div class="fgrid"><label class="fcampo"><b>Origem do contato</b><input id="crmOrig" maxlength="200" value="${esc(x.origem_contato || "")}" placeholder="Ex.: indicação do Fulano, inscrição no site"></label>
+      <label class="fcampo"><b>Objeção principal</b><select id="crmObj"><option value="">Nenhuma</option>${(R.OBJECOES || []).map(([k, n]) => `<option value="${k}"${k === x.objecao ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
+      <label class="fcampo"><b>Motivo (se perdido ou pausado)</b><input id="crmMotivo" maxlength="300" value="${esc(x.motivo_perda || "")}" placeholder="Perdido: disse não. Pausado: sem resposta ou para depois."></label>
       <label class="fcampo"><b>Notas</b><textarea id="crmNotas" rows="4" maxlength="4000">${esc(x.notas || "")}</textarea></label>
-      <p class="muted" style="font-size:12px">${R.ETAPAS.map(([, n, f]) => `<b>${esc(n)}</b>: ${esc(f)}`).join(" · ")}</p>
+      <details class="muted" style="font-size:12.5px"><summary>As etapas do roteiro comercial</summary><p style="margin:6px 0 0">${R.ETAPAS.map(([, n, f]) => `<b>${esc(n)}</b>: ${esc(f)}`).join("<br>")}</p></details>
       <div class="barra-acoes"><button class="btn pri" data-crm-salvar>Salvar</button></div><div class="err" role="status" aria-live="polite"></div></div>
     ${hist.length ? `<div class="card"><h3 style="margin-top:0">Histórico de etapas</h3><ul style="margin:0">${hist.map((l) => `<li>${dt(String(l.em).slice(0, 10))}: ${l.de ? `${esc(R.NOME[l.de] || l.de)} → ` : "entrou como "}<b>${esc(R.NOME[l.para] || l.para)}</b></li>`).join("")}</ul></div>` : ""}
     ${reun.length ? `<div class="card"><h3 style="margin-top:0">Reuniões e conversas</h3><div class="list">${reun.map((r) => `<div class="row"><span>${dt(String(r.dia).slice(0, 10))} · ${r.fonte === "whatsapp" ? "WhatsApp" : "reunião"}${r.etapa_final ? ` · ${esc(R.NOME[r.etapa_final])}` : ""}</span><button class="btn sm ghost" data-reun-abrir="${esc(r.id)}">Abrir</button></div>`).join("")}</div></div>` : ""}`;
@@ -5216,7 +5224,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       : `<div class="card"><h3 style="margin-top:0">O que a leitura${l.origem === "regras" ? " por regras (sem IA)" : " da IA"} sugere</h3>
         ${l.resumo ? `<p>${esc(l.resumo)}</p>` : ""}
         <p><b>Etapa sugerida: ${esc(sug || "—")}</b>${l.motivo ? `. ${esc(l.motivo)}` : ""}${l.evidencia ? `<br><span class="muted" style="font-size:13px">Trecho: “${esc(l.evidencia)}”</span>` : ""}</p>
-        <div class="fgrid" style="gap:10px 20px">${campo("Cidades", l.cidades)}${campo("Período", l.periodo)}${campo("Condições", l.condicoes)}${campo("Formato", l.formato)}${campo("Objetivo do artista", l.objetivo)}</div>
+        <div class="fgrid" style="gap:10px 20px">${campo("Cidades", l.cidades)}${campo("Período", l.periodo)}${campo("Condições", l.condicoes)}${campo("Público médio", l.publico)}${campo("Ticket médio", l.ticket ? "R$ " + l.ticket : "")}${campo("Formato", l.formato)}${campo("Objetivo do artista", l.objetivo)}</div>
         ${lista("O que faltou perguntar (para a próxima conversa)", l.faltou_perguntar)}${lista("Dúvidas e objeções", l.objecoes)}${lista("Combinados", l.compromissos)}
         ${msg ? `<details><summary>Mensagem pronta com o que faltou</summary><textarea id="rcMsg" rows="6" style="width:100%;margin-top:8px">${esc(msg)}</textarea><div class="barra-acoes"><button class="btn sm" data-reun-copiar>Copiar</button><span class="muted" id="rcMsgOk" style="font-size:12px"></span></div></details>` : ""}</div>`;
     const fp = l.fora_do_padrao || [];
@@ -6788,7 +6796,9 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const cAd = t.closest("[data-crm-adiar]"); if (cAd) { const n = +cAd.dataset.crmAdiar; $("#crmData").value = new Date(Date.now() - 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10); return; }
     const cSal = t.closest("[data-crm-salvar]"); if (cSal) {
       const card = cSal.closest("[data-crm]"), err = card.querySelector(".err"), cid = card.dataset.crm || null;
-      const m = { etapa: $("#crmEtapa").value, proxima_data: $("#crmData").value || null, proxima_acao: $("#crmAcao").value.trim() || null, cidades: $("#crmCid").value.trim() || null, interlocutor: $("#crmCom").value.trim() || null, motivo_perda: $("#crmMotivo").value.trim() || null, notas: $("#crmNotas").value.trim() || null };
+      const m = { etapa: $("#crmEtapa").value, proxima_data: $("#crmData").value || null, proxima_acao: $("#crmAcao").value.trim() || null, cidades: $("#crmCid").value.trim() || null, interlocutor: $("#crmCom").value.trim() || null, motivo_perda: $("#crmMotivo").value.trim() || null, notas: $("#crmNotas").value.trim() || null,
+        publico_medio: $("#crmPub").value === "" ? null : Math.round(Number($("#crmPub").value)), ticket_medio: $("#crmTicket").value === "" ? null : Number($("#crmTicket").value),
+        origem_contato: $("#crmOrig").value.trim() || null, objecao: $("#crmObj").value || null };
       if (!cid) { m.artista = $("#crmArt").value.trim(); if (!m.artista) { marcar($("#crmArt")); diz(err, "Escreva o nome do artista."); return; } }
       if (["perdido", "pausado"].includes(m.etapa) && !m.motivo_perda) { marcar($("#crmMotivo")); diz(err, "Escreva o motivo (perdido ou pausado)."); return; }
       await acao(cSal, async () => { await api.salvarCrm(cid, m); const [c, l] = await Promise.all([api.crm(), api.crmLog().catch(() => [])]); S.crm = c; S.crmLog = l; S.crmAberto = null; render(); },
@@ -6981,6 +6991,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
     if ((ev.target.id === "ctEv" || ev.target.id === "ctConta") && ctVarias() && !S.cPrep && ($("#ctEv")?.value === "__varias" || S.cPre?.ev === "__varias")) { S.cPre = { ev: $("#ctEv").value, conta: $("#ctConta").value }; const mod = $("#ctMod")?.value; render(); if (mod && $("#ctMod")) $("#ctMod").value = mod; return; }
     if (ev.target.id === "reunF") { S.reunF = ev.target.value; render(); $("#reunF")?.focus(); return; }
+    if (ev.target.id === "crmEtapa") { const e = window.TQReunioes.ETAPAS.find(([k]) => k === ev.target.value), c = $("#crmCrit"); if (c && e) c.innerHTML = `<b>Para avançar:</b> ${esc(e[2])}`; }
     if (ev.target.id === "crmF") { S.crmF = ev.target.value; render(); $("#crmF")?.focus(); return; }
     // Conversa exportada do WhatsApp (.txt): lê no navegador, limpa e coloca na caixa para a Isa conferir antes de enviar.
     if (ev.target.id === "rcArq") {

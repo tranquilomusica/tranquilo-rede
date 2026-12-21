@@ -11,19 +11,19 @@ const R = ctx.window.TQReunioes;
 ok(R.ESQUEMA.required.length === Object.keys(R.ESQUEMA.properties).length && R.ESQUEMA.additionalProperties === false, 'formato da IA: todo campo obrigatório e nada além (saída estruturada)');
 ok(JSON.stringify(R.ESQUEMA.properties.etapa.enum) === JSON.stringify(R.CHAVES), 'a IA só pode escolher etapas do CRM');
 const n = R.normalizar({ etapa: 'inventada', proxima_data: '2026-02-30', resumo: 'me liga 81 99999-1234 ou a@b.com', faltou_perguntar: ['cidades', '', 3] });
-ok(n.etapa === 'iniciado' && n.proxima_data === '' && !/9999|@/.test(n.resumo), 'leitura da IA é limpa: etapa inválida, data impossível e contatos saem');
-ok(R.normalizar({ etapa: 'interessado', proxima_data: '2027-01-15' }).proxima_data === '2027-01-15', 'data válida passa');
+ok(n.etapa === 'abordagem' && n.proxima_data === '' && !/9999|@/.test(n.resumo), 'leitura da IA é limpa: etapa inválida, data impossível e contatos saem');
+ok(R.normalizar({ etapa: 'proposta', proxima_data: '2027-01-15' }).proxima_data === '2027-01-15', 'data válida passa');
 const rg = R.porRegras('Conversamos sobre o modelo econômico. Ele quer tocar em Recife e Salvador em março, cachê com divisão de bilheteria. Banda completa.');
 ok(rg.origem === 'regras' && rg.faltou_perguntar.includes('Próximo passo combinado com data') && !rg.faltou_perguntar.includes('Em quais cidades quer tocar'), 'sem IA: o checklist mostra só o que não apareceu na conversa');
-ok(R.porRegras('Pauta interna: as etapas do CRM são Não iniciados, Iniciados, Interessados, Ganho comercial e Contrato assinado. Janeiro tem 20 datas confirmadas.').etapa === 'iniciado', 'sem IA: citar o nome de uma etapa não move o artista para ela');
-ok(R.porRegras('Artista: já assinei o contrato e mandei de volta ontem, tudo certo para começar a turnê.').etapa === 'contrato_assinado', 'sem IA: contrato assinado só quando a pessoa diz que assinou');
+ok(R.porRegras('Pauta interna: as etapas do CRM são Não iniciados, Iniciados, Interessados, Ganho comercial e Contrato assinado. Janeiro tem 20 datas confirmadas.').etapa === 'abordagem', 'sem IA: citar o nome de uma etapa não move o artista para ela');
+ok(R.porRegras('Artista: já assinei o contrato e mandei de volta ontem, tudo certo para começar a turnê.').etapa === 'fechado', 'sem IA: contrato assinado só quando a pessoa diz que assinou');
 const f = R.funil([
-  { artista: 'Maglore', status: 'aprovada', etapa_final: 'iniciado', dia: '2026-12-01' },
-  { artista: 'maglore', status: 'aprovada', etapa_final: 'interessado', dia: '2026-12-10' },
-  { artista: 'Dani Black', status: 'lida', etapa_final: 'ganho_comercial', dia: '2026-12-11' },
+  { artista: 'Maglore', status: 'aprovada', etapa_final: 'abordagem', dia: '2026-12-01' },
+  { artista: 'maglore', status: 'aprovada', etapa_final: 'proposta', dia: '2026-12-10' },
+  { artista: 'Dani Black', status: 'lida', etapa_final: 'agenda', dia: '2026-12-11' },
 ]);
 const cont = Object.fromEntries(f.map((e) => [e.etapa, e.artistas.length]));
-ok(cont.interessado === 1 && cont.iniciado === 0 && cont.ganho_comercial === 0, 'funil: vale a reunião aprovada mais recente de cada artista; não aprovada não conta');
+ok(cont.proposta === 1 && cont.abordagem === 0 && cont.agenda === 0, 'funil: vale a reunião aprovada mais recente de cada artista; não aprovada não conta');
 
 // --- banco ---
 const db = new PGlite();
@@ -52,7 +52,7 @@ ok((await cria(adm, { artista: 'Dani Black' })) === null, 'administração regis
 ok(!!(await cria(gui)) && !!(await cria(bruno)) && !!(await cria(art)), 'Operações, Marketing e artista não registram');
 ok(!!(await cria(isa, { tr: 'curta demais' })), 'transcrição curta é recusada');
 ok(!!(await cria(isa, { dia: '2099-01-01' })), 'reunião no futuro é recusada');
-await cria(isa, { artista: 'Teste', status: 'aprovada', leitura: '{"etapa":"ganho_comercial"}' });
+await cria(isa, { artista: 'Teste', status: 'aprovada', leitura: '{"etapa":"agenda"}' });
 const [t1] = (await q(`select * from reunioes_comerciais where artista = 'Teste'`)).rows;
 ok(t1.status === 'aguardando' && t1.leitura === null && t1.criado_por === isa, 'quem registra não escolhe status nem leitura: entra aguardando');
 const ve = async (uid) => (await como(uid, () => q(`select id from reunioes_comerciais`))).rows.length;
@@ -61,16 +61,16 @@ ok((await ve(gui)) === 0 && (await ve(bruno)) === 0 && (await ve(art)) === 0, 'O
 
 const [m1] = (await q(`select id from reunioes_comerciais where artista = 'Maglore'`)).rows.map((x) => x.id);
 const muda = (uid, sets) => tenta(() => como(uid, async () => { const r = await q(`update reunioes_comerciais set ${sets} where id = $1 returning id`, [m1]); if (!r.rows.length) throw new Error('nenhuma linha'); }));
-ok(!!(await muda(isa, `leitura = '{"etapa":"ganho_comercial"}'`)), 'pessoa não escreve a leitura da IA');
+ok(!!(await muda(isa, `leitura = '{"etapa":"agenda"}'`)), 'pessoa não escreve a leitura da IA');
 ok(!!(await muda(isa, `status = 'lida'`)), 'pessoa não marca como lida (é do leitor automático)');
 // O leitor automático roda sem usuário (como a API de gestão do Supabase).
-await q(`update reunioes_comerciais set leitura = '{"etapa":"interessado"}', lida_em = now(), status = 'lida', tentativas = tentativas + 1, etapa_final = 'interessado' where id = $1`, [m1]);
+await q(`update reunioes_comerciais set leitura = '{"etapa":"proposta"}', lida_em = now(), status = 'lida', tentativas = tentativas + 1, etapa_final = 'proposta' where id = $1`, [m1]);
 const [l1] = (await q(`select * from reunioes_comerciais where id = $1`, [m1])).rows;
-ok(l1.status === 'lida' && l1.leitura.etapa === 'interessado' && l1.aprovado_por === null, 'leitor grava a leitura; nada fica aprovado sozinho');
+ok(l1.status === 'lida' && l1.leitura.etapa === 'proposta' && l1.aprovado_por === null, 'leitor grava a leitura; nada fica aprovado sozinho');
 ok(!!(await muda(gui, `status = 'aprovada'`)), 'Operações não aprova');
 ok(!!(await muda(isa, `status = 'aprovada', etapa_final = null`)), 'não aprova sem etapa');
 ok(!!(await muda(isa, `status = 'aprovada', etapa_final = 'perdido', motivo_perda = null`)), 'perdido exige motivo');
-ok((await muda(isa, `status = 'aprovada', etapa_final = 'interessado', proxima_acao = 'Mandar rota de março', proxima_data = '2026-12-22'`)) === null, 'Agenda aprova');
+ok((await muda(isa, `status = 'aprovada', etapa_final = 'proposta', proxima_acao = 'Mandar rota de março', proxima_data = '2026-12-22'`)) === null, 'Agenda aprova');
 const [a1] = (await q(`select * from reunioes_comerciais where id = $1`, [m1])).rows;
 ok(a1.status === 'aprovada' && a1.aprovado_por === isa && a1.aprovado_em, 'banco carimba quem aprovou e quando');
 ok(!!(await muda(isa, `transcricao = transcricao || ' mais'`)), 'reunião aprovada não muda a transcrição');
@@ -78,7 +78,7 @@ const apaga = (uid, id) => tenta(() => como(uid, async () => { const r = await q
 ok(!!(await apaga(isa, m1)), 'reunião aprovada não se apaga');
 ok((await muda(isa, `status = 'lida'`)) === null, 'Agenda reabre a aprovada para mudar');
 const [r1] = (await q(`select * from reunioes_comerciais where id = $1`, [m1])).rows;
-ok(r1.aprovado_por === null && r1.leitura.etapa === 'interessado', 'reabrir limpa a aprovação e mantém a leitura');
+ok(r1.aprovado_por === null && r1.leitura.etapa === 'proposta', 'reabrir limpa a aprovação e mantém a leitura');
 ok((await muda(isa, `status = 'aguardando'`)) === null, 'Agenda pede nova leitura');
 const [n1] = (await q(`select * from reunioes_comerciais where id = $1`, [m1])).rows;
 ok(n1.status === 'aguardando' && n1.leitura === null && n1.tentativas === 0, 'nova leitura limpa a anterior e volta para a fila');
@@ -93,19 +93,19 @@ ok((await apaga(isa, m1)) === null, 'quem registrou apaga a que não está aprov
   ok(!/91234|15:29|Mídia oculta/.test(z.texto) && /\[telefone\]: tudo!/.test(z.texto) && /passagem pra banda/.test(z.texto), 'tira hora, telefone e mídia; mantém mensagem de várias linhas');
   ok(!R.limparWhatsApp('Reunião com a banda sobre datas de março e o modelo econômico.').ehWhatsApp, 'texto comum não vira WhatsApp');
   const fp = R.porRegras(z.texto).fora_do_padrao.map((x) => x.ponto);
-  ok(fp.includes('Cachê fixo ou garantia mínima') && fp.includes('Custos que o Tranquilo não cobre'), `regras acham cachê fixo e passagem (veio ${fp})`);
+  ok(fp.includes('Cachê fixo ou garantia mínima') && fp.includes('Logística ou custo fora do combinado'), `regras acham cachê fixo e passagem (veio ${fp})`);
   ok(R.porRegras('Conversamos sobre o modelo, divisão da bilheteria normal, voz e violão, datas em março. Vou mandar o documento.').fora_do_padrao.length === 0, 'conversa dentro do padrão não acusa nada');
-  ok(R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'ganho_comercial') && !R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'interessado') && !R.precisaAlinhar({ fora_do_padrao: [] }, 'contrato_assinado'), 'trava só ao fechar com ponto fora do padrão');
-  const n = R.normalizar({ etapa: 'iniciado', fora_do_padrao: [{ ponto: 'Cachê fixo', trecho: 'me liga 11 91234-5678' }, { trecho: 'sem ponto' }, 'lixo'] }, 'ia');
+  ok(R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'agenda') && !R.precisaAlinhar({ fora_do_padrao: [{ ponto: 'x' }] }, 'proposta') && !R.precisaAlinhar({ fora_do_padrao: [] }, 'fechado'), 'trava só ao fechar com ponto fora do padrão');
+  const n = R.normalizar({ etapa: 'abordagem', fora_do_padrao: [{ ponto: 'Cachê fixo', trecho: 'me liga 11 91234-5678' }, { trecho: 'sem ponto' }, 'lixo'] }, 'ia');
   ok(n.fora_do_padrao.length === 1 && /\[telefone\]/.test(n.fora_do_padrao[0].trecho), 'limpa o que a IA devolve e mascara contato');
   ok(R.ESQUEMA.required.includes('fora_do_padrao'), 'a IA sempre devolve a lista (mesmo vazia)');
 
   const [m2] = (await como(isa, () => q(`insert into reunioes_comerciais (artista, transcricao, fonte) values ('Trava', repeat('conversa de whatsapp ', 5), 'whatsapp') returning id`))).rows.map((x) => x.id);
   ok(!!m2, 'Agenda registra conversa de WhatsApp');
-  await q(`update reunioes_comerciais set leitura = '{"etapa":"ganho_comercial","fora_do_padrao":[{"ponto":"Cachê fixo","trecho":"x"}]}', status = 'lida', lida_em = now() where id = $1`, [m2]);
+  await q(`update reunioes_comerciais set leitura = '{"etapa":"agenda","fora_do_padrao":[{"ponto":"Cachê fixo","trecho":"x"}]}', status = 'lida', lida_em = now() where id = $1`, [m2]);
   const muda2 = (sets) => tenta(() => como(isa, async () => { const r = await q(`update reunioes_comerciais set ${sets} where id = $1 returning id`, [m2]); if (!r.rows.length) throw new Error('nenhuma linha'); }));
-  ok(/fora do padrão/i.test(String(await muda2(`status = 'aprovada', etapa_final = 'ganho_comercial'`))), 'banco trava fechar acordo fora do padrão sem alinhamento');
-  ok((await muda2(`status = 'aprovada', etapa_final = 'interessado'`)) === null, 'etapas antes do fechamento não travam');
-  ok((await muda2(`status = 'lida'`)) === null && (await muda2(`status = 'aprovada', etapa_final = 'ganho_comercial', alinhado = 'Thales, 18/12'`)) === null, 'com o alinhamento registrado, fecha');
+  ok(/fora do padrão/i.test(String(await muda2(`status = 'aprovada', etapa_final = 'agenda'`))), 'banco trava fechar acordo fora do padrão sem alinhamento');
+  ok((await muda2(`status = 'aprovada', etapa_final = 'proposta'`)) === null, 'etapas antes do fechamento não travam');
+  ok((await muda2(`status = 'lida'`)) === null && (await muda2(`status = 'aprovada', etapa_final = 'agenda', alinhado = 'Thales, 18/12'`)) === null, 'com o alinhamento registrado, fecha');
   ok(!!(await tenta(() => como(isa, () => q(`insert into reunioes_comerciais (artista, transcricao, fonte) values ('X', repeat('a', 60), 'email')`)))), 'fonte só reunião ou WhatsApp');
 }
