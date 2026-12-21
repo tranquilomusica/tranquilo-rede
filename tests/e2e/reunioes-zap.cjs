@@ -28,7 +28,7 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     ok(/mensagens lidas/.test(await p.textContent('#rcErr')) && (await p.inputValue('#rcFonte')) === 'whatsapp', 'arquivo do WhatsApp lido e marcado como conversa');
     ok(!/91234|15:29|Mídia oculta/.test(tr) && /cachê fixo/.test(tr), 'hora, telefone e mídia saem antes de enviar');
     await p.click('[data-reun-criar]'); await p.waitForTimeout(700);
-    const lista = await p.textContent('.list');
+    const lista = await p.textContent('#reunLista');
     ok(/WhatsApp/i.test(lista) && /fora do padrão/i.test(lista), 'na lista: selo WhatsApp e fora do padrão');
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(400);
     const t = await tudo();

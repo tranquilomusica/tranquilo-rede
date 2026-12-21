@@ -4654,3 +4654,115 @@ end $$;
 revoke all on function reuniao_trava_padrao() from public, anon, authenticated;
 drop trigger if exists trg_reuniao_trava_padrao on reunioes_comerciais;
 create trigger trg_reuniao_trava_padrao before insert or update on reunioes_comerciais for each row execute function reuniao_trava_padrao();
+
+-- ============================================================================================================
+-- v49 (21/12/2026, entrega da semana): CRM de artistas oficial no portal (primeiro pedaço do banco fora do Notion).
+-- Uma linha por artista em negociação: etapa, cidades, próxima ação e data do próximo contato (recall). Toda mudança de
+-- etapa fica no histórico (crm_etapas_log), de onde saem as taxas reais de conversão. Aprovar uma reunião comercial
+-- atualiza o artista aqui. A importação inicial vem da base Oportunidades do Notion (scripts/importar-crm.mjs, notion_id).
+-- Só a Agenda e a administração veem e mudam; apagar, só a administração. Mede etapas, não pessoas. Idempotente.
+-- ============================================================================================================
+create table if not exists crm_artistas (
+  id uuid primary key default gen_random_uuid(),
+  artista text not null check (length(trim(artista)) between 1 and 200),
+  etapa text not null default 'iniciado' check (etapa in ('nao_iniciado', 'iniciado', 'interessado', 'ganho_comercial', 'contrato_assinado', 'perdido', 'pausado')),
+  cidades text check (cidades is null or length(cidades) <= 1000),
+  interlocutor text check (interlocutor is null or length(interlocutor) <= 200),
+  proxima_acao text check (proxima_acao is null or length(proxima_acao) <= 300),
+  proxima_data date,
+  motivo_perda text check (motivo_perda is null or length(motivo_perda) <= 300),
+  notas text check (notas is null or length(notas) <= 4000),
+  conferir text check (conferir is null or length(conferir) <= 300),
+  origem text not null default 'portal' check (origem in ('portal', 'notion', 'reuniao')),
+  notion_id text unique,
+  criado_em timestamptz not null default now(),
+  criado_por uuid default auth.uid(),
+  atualizado_em timestamptz not null default now(),
+  atualizado_por uuid
+);
+create unique index if not exists crm_artistas_nome_uk on crm_artistas (lower(trim(artista)));
+create index if not exists crm_artistas_recall_idx on crm_artistas (proxima_data) where etapa not in ('contrato_assinado', 'perdido');
+
+create table if not exists crm_etapas_log (
+  id bigserial primary key,
+  artista_id uuid not null references crm_artistas (id) on delete cascade,
+  de text,
+  para text not null,
+  em timestamptz not null default now(),
+  por uuid,
+  origem text
+);
+create index if not exists crm_etapas_log_art_idx on crm_etapas_log (artista_id, em);
+
+create or replace function crm_carimbo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.criado_em := now(); new.criado_por := auth.uid();
+  else
+    if new.criado_em <> old.criado_em or new.criado_por is distinct from old.criado_por or new.notion_id is distinct from old.notion_id then
+      raise exception 'Quem criou, quando e a origem no Notion não mudam.';
+    end if;
+    -- Uma pessoa salvou: o aviso "conferir" da importação já foi visto.
+    if auth.uid() is not null and new.conferir is not distinct from old.conferir then new.conferir := null; end if;
+  end if;
+  new.artista := trim(new.artista);
+  if new.etapa in ('perdido', 'pausado') and coalesce(trim(new.motivo_perda), '') = '' then raise exception 'Escreva o motivo (perdido ou pausado).'; end if;
+  new.atualizado_em := now(); new.atualizado_por := auth.uid();
+  return new;
+end $$;
+revoke all on function crm_carimbo() from public, anon, authenticated;
+drop trigger if exists trg_crm_carimbo on crm_artistas;
+create trigger trg_crm_carimbo before insert or update on crm_artistas for each row execute function crm_carimbo();
+
+create or replace function crm_registra_etapa() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' or new.etapa is distinct from old.etapa then
+    insert into crm_etapas_log (artista_id, de, para, por, origem)
+    values (new.id, case when tg_op = 'INSERT' then null else old.etapa end, new.etapa, auth.uid(), new.origem);
+  end if;
+  return null;
+end $$;
+revoke all on function crm_registra_etapa() from public, anon, authenticated;
+drop trigger if exists trg_crm_registra_etapa on crm_artistas;
+create trigger trg_crm_registra_etapa after insert or update on crm_artistas for each row execute function crm_registra_etapa();
+
+-- Reunião aprovada atualiza o artista no CRM (ou cria, se ele ainda não está lá).
+create or replace function reuniao_para_crm() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'aprovada' and old.status is distinct from 'aprovada' and new.etapa_final is not null then
+    insert into crm_artistas (artista, etapa, interlocutor, proxima_acao, proxima_data, motivo_perda, origem)
+    values (new.artista, new.etapa_final, new.interlocutor, new.proxima_acao, new.proxima_data, new.motivo_perda, 'reuniao')
+    on conflict ((lower(trim(artista)))) do update set
+      etapa = excluded.etapa,
+      interlocutor = coalesce(excluded.interlocutor, crm_artistas.interlocutor),
+      proxima_acao = coalesce(excluded.proxima_acao, crm_artistas.proxima_acao),
+      proxima_data = coalesce(excluded.proxima_data, crm_artistas.proxima_data),
+      motivo_perda = coalesce(excluded.motivo_perda, crm_artistas.motivo_perda),
+      origem = 'reuniao', conferir = null;
+  end if;
+  return null;
+end $$;
+revoke all on function reuniao_para_crm() from public, anon, authenticated;
+drop trigger if exists trg_reuniao_para_crm on reunioes_comerciais;
+create trigger trg_reuniao_para_crm after update on reunioes_comerciais for each row execute function reuniao_para_crm();
+
+alter table crm_artistas enable row level security;
+drop policy if exists crm_ler on crm_artistas;
+create policy crm_ler on crm_artistas for select using (area_ok('agenda'));
+drop policy if exists crm_criar on crm_artistas;
+create policy crm_criar on crm_artistas for insert with check (area_ok('agenda'));
+drop policy if exists crm_mudar on crm_artistas;
+create policy crm_mudar on crm_artistas for update using (area_ok('agenda')) with check (area_ok('agenda'));
+drop policy if exists crm_apagar on crm_artistas;
+create policy crm_apagar on crm_artistas for delete using (eh_adm());
+revoke all on crm_artistas from anon;
+grant select, insert, update, delete on crm_artistas to authenticated;
+
+alter table crm_etapas_log enable row level security;
+drop policy if exists crm_log_ler on crm_etapas_log;
+create policy crm_log_ler on crm_etapas_log for select using (area_ok('agenda'));
+revoke all on crm_etapas_log from anon, authenticated;
+grant select on crm_etapas_log to authenticated;

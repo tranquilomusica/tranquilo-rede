@@ -153,7 +153,33 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
     for (const v of Object.values(ult)) cont[v.etapa].push(v.artista);
     return ETAPAS.map(([k, n]) => ({ etapa: k, nome: n, artistas: cont[k].sort((a, b) => a.localeCompare(b, "pt-BR")) }));
   }
-  const api = { ETAPAS, NOME, CHAVES, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar };
+  // ---------- CRM de artistas oficial (v49, 21/12/2026) ----------
+  // Estágios da base Oportunidades do Notion → etapas do CRM. "Proposta" entra como Iniciado (na dúvida, a etapa anterior):
+  // só vira Interessado quando a Isa confirma que o artista leu o modelo econômico e quer seguir.
+  const DO_NOTION = { "Primeiro contato": "iniciado", "Diagnóstico": "iniciado", "Proposta": "iniciado", "Fechamento": "ganho_comercial", "Fechado": "ganho_comercial", "Perdido": "perdido", "Pausado": "pausado" };
+  const CONFERIR_NOTION = { "Proposta": "Estava como Proposta no Notion: se já leu o modelo econômico e quer seguir, mude para Interessado.", "Fechado": "Estava como Fechado no Notion: se o contrato já foi assinado, mude para Contrato assinado." };
+  const ABERTAS = ["nao_iniciado", "iniciado", "interessado", "ganho_comercial", "pausado"];
+  const somaDias = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  // Recalls: com quem falar. Atrasados (data passou), hoje, próximos 7 dias e abertos sem data marcada.
+  function recalls(crm, hoje) {
+    const ab = (crm || []).filter((x) => ABERTAS.includes(x.etapa));
+    const d = (x) => String(x.proxima_data || "").slice(0, 10), fim = somaDias(hoje, 7);
+    const ord = (a, b) => d(a).localeCompare(d(b)) || String(a.artista).localeCompare(String(b.artista), "pt-BR");
+    return {
+      atrasados: ab.filter((x) => d(x) && d(x) < hoje).sort(ord),
+      hoje: ab.filter((x) => d(x) === hoje).sort(ord),
+      semana: ab.filter((x) => d(x) > hoje && d(x) <= fim).sort(ord),
+      semData: ab.filter((x) => !d(x)).sort(ord),
+    };
+  }
+  // Conversão real por etapa, do histórico (crm_etapas_log): de quem passou por uma etapa, quantos chegaram à seguinte.
+  const SEQUENCIA = ["iniciado", "interessado", "ganho_comercial", "contrato_assinado"];
+  function conversao(log) {
+    const passou = Object.fromEntries(SEQUENCIA.map((k) => [k, new Set()]));
+    for (const l of log || []) { const i = SEQUENCIA.indexOf(l.para); if (i < 0) continue; for (let j = 0; j <= i; j++) passou[SEQUENCIA[j]].add(l.artista_id); }
+    return SEQUENCIA.slice(0, -1).map((k, i) => { const a = passou[k].size, b = passou[SEQUENCIA[i + 1]].size; return { de: k, para: SEQUENCIA[i + 1], base: a, chegaram: b, taxa: a ? b / a : null }; });
+  }
+  const api = { ETAPAS, NOME, CHAVES, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar, DO_NOTION, CONFERIR_NOTION, ABERTAS, recalls, conversao };
   raiz.TQReunioes = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

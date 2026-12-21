@@ -1,0 +1,34 @@
+# Importa a base Oportunidades do Notion para o CRM de artistas oficial do portal (v49, 21/12/2026), no homolog e na produção.
+# Só acrescenta (quem já está no CRM não muda). Roda ao publicar este arquivo ou o script, e à mão (Actions › Run workflow).
+# O log só tem contagens. O resultado fica na branch rotina-crm.
+name: Importar CRM do Notion
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/importar-crm.mjs', '.github/workflows/importar-crm.yml']
+permissions:
+  contents: write
+concurrency: { group: importar-crm, cancel-in-progress: false }
+jobs:
+  importar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Espera o aplicar-schema criar a tabela (os dois rodam no mesmo push).
+      - run: sleep 240
+      - run: node scripts/importar-crm.mjs
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}
+      - name: Guardar resultado na branch rotina-crm
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp crm.txt /tmp/r/resultado.txt 2>/dev/null || echo "sem resultado" > /tmp/r/resultado.txt
+          cd /tmp/r && printf 'execução %s\nem %s\n' "${{ job.status }}" "$(date -u +%FT%TZ)" >> resultado.txt
+          git init -q -b rotina-crm && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado da importação do CRM"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" rotina-crm

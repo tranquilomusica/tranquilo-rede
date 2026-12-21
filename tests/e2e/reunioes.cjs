@@ -30,7 +30,7 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     ok(/muito curta/.test(await p.textContent('#rcErr')), 'transcrição curta é barrada');
     await p.fill('#rcCom', 'Teago'); await p.fill('#rcTr', 'Isa: oi! Hoje quero te apresentar o modelo econômico. Teago: li o documento e quero seguir. A ideia é tocar em Recife e Salvador em março, com a banda.');
     await p.click('[data-reun-criar]'); await p.waitForTimeout(700);
-    ok(/Maglore/.test(await p.textContent('.list')) && /Lida: revise e aprove/.test(await p.textContent('.list')), 'enviou: aparece lida para revisar');
+    ok(/Maglore/.test(await p.textContent('#reunLista')) && /Lida: revise e aprove/.test(await p.textContent('#reunLista')), 'enviou: aparece lida para revisar');
     // 2. Abrir e revisar
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(400);
     let t = await tudo();
@@ -41,9 +41,9 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     await p.selectOption('#rcEtapa', 'interessado'); await p.fill('#rcAcao', 'Mandar a rota de março'); await p.fill('#rcData', '2026-12-22');
     await p.click('[data-reun-salvar="aprovada"]'); await p.waitForTimeout(600);
     t = await tudo();
-    ok(/1 artista com reunião aprovada/.test(t) && !(await p.$('#rcEtapa')), 'aprovou: volta à lista e o funil conta 1 artista');
+    ok(/1 no CRM/.test(t) && !(await p.$('#rcEtapa')), 'aprovou: volta à lista e o artista entra no CRM');
     await p.selectOption('#reunF', 'aprovada'); await p.waitForTimeout(200);
-    ok(/Aprovada/.test(await p.textContent('.list')) && /Mandar a rota de março/.test(await p.textContent('.list')), 'aprovada aparece com a próxima ação');
+    ok(/Aprovada/.test(await p.textContent('#reunLista')) && /Mandar a rota de março/.test(await p.textContent('#reunLista')), 'aprovada aparece com a próxima ação');
     await p.click('[data-reun-abrir]'); await p.waitForTimeout(300);
     ok(await p.$eval('#rcEtapa', (e) => e.disabled) && !(await p.$('[data-reun-apagar]')) && !!(await p.$('[data-reun-salvar="lida"]')), 'aprovada fica travada; só reabre (não apaga)');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sem rolagem lateral no celular');

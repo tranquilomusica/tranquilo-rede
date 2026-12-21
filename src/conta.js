@@ -573,11 +573,32 @@ const TQConta = (() => {
         if (m.status === "aprovada" && window.TQReunioes.precisaAlinhar(x.leitura, m.etapa_final) && !String(m.alinhado || "").trim()) throw new Error("Acordo fora do padrão: alinhe com o time e escreva com quem antes de fechar.");
         if (m.status === "aguardando") { Object.assign(x, { status: "lida", leitura: window.TQReunioes.porRegras(x.transcricao), lida_em: agora() }); gravar(); return; }
         const ap = m.status === "aprovada" ? (x.status === "aprovada" ? { aprovado_por: x.aprovado_por, aprovado_em: x.aprovado_em } : { aprovado_por: db.sessao, aprovado_em: agora() }) : { aprovado_por: null, aprovado_em: null };
+        const virouAprovada = m.status === "aprovada" && x.status !== "aprovada";
         Object.assign(x, m, ap); gravar();
+        if (virouAprovada) { // como o gatilho reuniao_para_crm do banco
+          const c = (db.crm || []).find((y) => y.artista.toLowerCase() === x.artista.toLowerCase());
+          await this.salvarCrm(c?.id || null, { artista: c?.artista || x.artista, etapa: x.etapa_final, interlocutor: x.interlocutor || c?.interlocutor || null, proxima_acao: x.proxima_acao || c?.proxima_acao || null, proxima_data: x.proxima_data || c?.proxima_data || null, motivo_perda: x.motivo_perda || c?.motivo_perda || null, origem: "reuniao" });
+        }
       },
       async apagarReuniao(rid) {
         exigeAgenda(); const x = (db.reun || []).find((y) => y.id === rid); if (!x || x.status === "aprovada") throw new Error("Reunião aprovada não se apaga. Reabra antes.");
         db.reun = db.reun.filter((y) => y !== x); gravar();
+      },
+      // CRM de artistas oficial (v49): mesmas regras do banco (motivo para perdido/pausado, histórico de etapas, nome único).
+      async crm() { exigeAgenda(); return [...(db.crm || [])]; },
+      async crmLog() { exigeAgenda(); return [...(db.crmLog || [])]; },
+      async salvarCrm(cid, m) {
+        exigeAgenda(); const L = (db.crm ||= []), nome = String(m.artista ?? "").trim();
+        if (["perdido", "pausado"].includes(m.etapa) && !String(m.motivo_perda || "").trim()) throw new Error("Escreva o motivo (perdido ou pausado).");
+        let x = cid ? L.find((y) => y.id === cid) : null;
+        if (!x) {
+          if (!nome) throw new Error("Escreva o nome do artista.");
+          if (L.some((y) => y.artista.toLowerCase() === nome.toLowerCase())) throw new Error("Este artista já está no CRM.");
+          x = { id: id(), origem: "portal", criado_em: agora(), conferir: null }; L.push(x);
+        }
+        const antes = x.etapa; Object.assign(x, m, { conferir: null, atualizado_em: agora(), atualizado_por: db.sessao });
+        if (antes !== x.etapa) (db.crmLog ||= []).push({ artista_id: x.id, de: antes || null, para: x.etapa, em: agora() });
+        gravar();
       },
       async arquivosTodos() { exigeEquipe(); return [...(db.arqs || [])].sort((a, b) => b.em.localeCompare(a.em)); },
       // Conferir o contrato assinado enviado (mesmas regras do banco, schema v28).
@@ -921,6 +942,15 @@ const TQConta = (() => {
       async apagarReuniao(rid) {
         const [x] = ok(await sb.from("reunioes_comerciais").delete().eq("id", rid).select("id"));
         if (!x) throw new Error("Só quem registrou apaga, e só antes de aprovar.");
+      },
+      // CRM de artistas oficial (v49): o banco confere quem vê e muda, carimba e guarda o histórico de etapas.
+      async crm() { return ok(await sb.from("crm_artistas").select("*").order("artista").limit(1000)); },
+      async crmLog() { return ok(await sb.from("crm_etapas_log").select("artista_id,de,para,em").order("em").limit(5000)); },
+      async salvarCrm(cid, m) {
+        const q = cid ? sb.from("crm_artistas").update(m).eq("id", cid) : sb.from("crm_artistas").insert({ ...m, artista: String(m.artista || "").trim() });
+        const r = await q.select("id");
+        if (r.error && /crm_artistas_nome_uk|duplicate/i.test(r.error.message)) throw new Error("Este artista já está no CRM.");
+        const [x] = ok(r); if (!x) throw new Error("Sem permissão: o CRM de artistas é da Agenda (e da administração).");
       },
       async arquivosTodos() {
         const st = sb.storage.from("materiais"), out = [];
@@ -5088,14 +5118,65 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const nome = String(x.interlocutor || x.artista || "").split(/\s+/)[0];
     return `Oi${nome ? `, ${nome}` : ""}! Obrigada pela conversa. Para eu montar a sua proposta, me ajuda com:\n${f.map((t) => `• ${t}`).join("\n")}\nQualquer dúvida, me chama.`;
   }
+  // CRM de artistas oficial (v49, 21/12/2026): a base dos artistas em negociação sai do Notion e fica aqui. Recalls no topo
+  // (com quem falar hoje), funil por etapa com a conversão real do histórico, e cada artista com etapa e próximo contato.
+  function carregarCrm() { if (S.crm !== undefined) return; S.crm = null; Promise.all([api.crm(), api.crmLog().catch(() => [])]).then(([c, l]) => { S.crm = c || []; S.crmLog = l || []; render(); }).catch((e) => { S.crm = { erro: traduz(e.message || "") }; render(); }); }
+  function blocoCrm(R) {
+    const C = S.crm, hoje = hojeSP();
+    if (C === undefined || C === null) { carregarCrm(); return carregando("o CRM"); }
+    if (C.erro) return /crm_artistas|relation|schema cache/i.test(C.erro) ? `<div class="alert warn"><b>CRM ainda não instalado neste ambiente</b>Aparece depois da próxima atualização do banco.</div>` : `<div class="alert warn">${esc(C.erro)}</div>`;
+    const rc = R.recalls(C, hoje), d = (x) => String(x.proxima_data || "").slice(0, 10);
+    const linhaR = (x, cl) => `<div class="row" data-crm-abrir="${esc(x.id)}" tabindex="0" role="button" style="cursor:pointer;font-size:14px"><span><b>${esc(x.artista)}</b> · ${esc(x.proxima_acao || "sem próxima ação")}</span><span class="badge ${cl}">${d(x) ? dt(d(x)) : "sem data"}</span></div>`;
+    const grupo = (tit, xs, cl, dica) => xs.length ? `<div><p style="margin:10px 0 4px"><b>${tit} · ${xs.length}</b> <span class="muted" style="font-size:13px">${dica}</span></p><div class="list">${xs.map((x) => linhaR(x, cl)).join("")}</div></div>` : "";
+    const nRec = rc.atrasados.length + rc.hoje.length;
+    const recalls = `<div class="card" data-crm-recalls><h3 style="margin-top:0">Recalls ${nRec ? `<span class="badge b-warn">${nRec} para hoje</span>` : '<span class="badge b-good">em dia</span>'}</h3>
+      ${grupo("Atrasados", rc.atrasados, "b-crit", "a data do próximo contato já passou")}${grupo("Hoje", rc.hoje, "b-warn", "")}${grupo("Próximos 7 dias", rc.semana, "", "")}
+      ${grupo("Sem próximo contato marcado", rc.semData, "", "abra e marque a data, para ninguém ficar esquecido")}
+      ${!rc.atrasados.length && !rc.hoje.length && !rc.semana.length && !rc.semData.length ? '<p class="muted">Nenhum contato pendente.</p>' : ""}</div>`;
+    const por = Object.fromEntries(R.ETAPAS.map(([k]) => [k, C.filter((x) => x.etapa === k).map((x) => x.artista)]));
+    const funil = `<div class="stats">${R.ETAPAS.filter(([k]) => !["perdido", "pausado"].includes(k) || por[k].length).map(([k, n]) => `<div title="${esc(por[k].join(", ") || "ninguém ainda")}">${kpi(String(por[k].length), n)}</div>`).join("")}</div>`;
+    const cv = R.conversao(S.crmLog), comBase = cv.filter((c) => c.base >= 5);
+    const conv = comBase.length ? `<p class="muted" style="font-size:13px">Conversão real (histórico do CRM): ${cv.map((c) => `${esc(R.NOME[c.de])} → ${esc(R.NOME[c.para])}: <b>${c.taxa == null ? "–" : Math.round(c.taxa * 100) + "%"}</b> (${c.chegaram} de ${c.base})`).join(" · ")}</p>` : `<p class="muted" style="font-size:13px">A conversão real por etapa aparece aqui quando houver pelo menos 5 artistas passando por cada etapa (o CRM guarda cada mudança).</p>`;
+    const f = (S.crmF ||= "abertos"), vis = C.filter((x) => f === "todos" || (f === "abertos" ? R.ABERTAS.includes(x.etapa) : f === "conferir" ? !!x.conferir : x.etapa === f)).sort((a, b) => (d(a) || "9999").localeCompare(d(b) || "9999") || a.artista.localeCompare(b.artista, "pt-BR"));
+    const nConf = C.filter((x) => x.conferir).length;
+    const linha = (x) => `<div class="card" style="margin:0"><div class="row" style="align-items:flex-start"><span><b>${esc(x.artista)}</b>${x.cidades ? `<div class="muted" style="font-size:12px">${esc(String(x.cidades).split(",").slice(0, 4).join(",") + (String(x.cidades).split(",").length > 4 ? "…" : ""))}</div>` : ""}
+        <div style="font-size:13px;margin-top:2px">${esc(x.proxima_acao || "sem próxima ação")}${d(x) ? ` · <b>${dt(d(x))}</b>` : ""}</div></span>
+        <span>${x.conferir ? '<span class="badge b-warn">conferir</span> ' : ""}<span class="badge${x.etapa === "ganho_comercial" || x.etapa === "contrato_assinado" ? " b-good" : x.etapa === "perdido" ? " b-crit" : ""}">${esc(R.NOME[x.etapa] || x.etapa)}</span></span></div>
+        <div class="barra-acoes" style="margin-top:8px"><button class="btn sm" data-crm-abrir="${esc(x.id)}">Abrir</button></div></div>`;
+    return `${recalls}
+    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${C.length} no CRM (passe o mouse para ver quem)</span></h3>${funil}${conv}
+    <div class="filters"><select id="crmF" aria-label="Filtrar artistas">${[["abertos", "Em negociação"], ["conferir", `Para conferir (${nConf})`], ...R.ETAPAS.map(([k, n]) => [k, n]), ["todos", "Todos"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      <button class="btn sm" data-crm-novo>+ Artista</button><button class="btn sm ghost" data-crm-atualizar>Atualizar</button></div>
+    <div class="list" id="crmLista">${vis.map(linha).join("") || vazio("Nada por aqui", C.length ? "Nenhum artista com este filtro." : "O CRM está vazio. A importação do Notion roda na próxima atualização; ou adicione em + Artista.")}</div>`;
+  }
+  function telaCrmArtista(x, R) {
+    const novo = !x.id, hist = (S.crmLog || []).filter((l) => l.artista_id === x.id), reun = (Array.isArray(S.reun) ? S.reun : []).filter((r) => String(r.artista).toLowerCase() === String(x.artista || "").toLowerCase());
+    return `<p><button class="btn sm ghost" data-crm-voltar>← CRM de artistas</button></p>
+    <h1>${novo ? "Novo artista no CRM" : esc(x.artista)}</h1>${novo ? "" : `<p class="sub">${esc(R.NOME[x.etapa] || x.etapa)} · ${x.origem === "notion" ? "importado do Notion" : x.origem === "reuniao" ? "atualizado por reunião aprovada" : "registrado no portal"}${x.atualizado_em ? ` · atualizado em ${dt(String(x.atualizado_em).slice(0, 10))}` : ""}</p>`}
+    ${x.conferir ? `<div class="alert warn"><b>Conferir</b>${esc(x.conferir)} Ao salvar, o aviso sai.</div>` : ""}
+    <div class="card" data-crm="${esc(x.id || "")}">
+      ${novo ? `<label class="fcampo"><b>Artista</b><input id="crmArt" maxlength="200" placeholder="Ex.: Alessandra Leão"></label>` : ""}
+      <div class="fgrid"><label class="fcampo"><b>Etapa</b><select id="crmEtapa">${R.ETAPAS.map(([k, n, f]) => `<option value="${k}" title="${esc(f)}"${k === (x.etapa || "iniciado") ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      <label class="fcampo"><b>Próximo contato (recall)</b><input type="date" id="crmData" value="${esc(String(x.proxima_data || "").slice(0, 10))}"></label></div>
+      <div class="barra-acoes" style="margin:-4px 0 8px"><span class="muted" style="font-size:12px">Marcar para daqui a</span>${[[2, "2 dias"], [7, "1 semana"], [14, "2 semanas"]].map(([n, t]) => `<button class="btn sm ghost" data-crm-adiar="${n}">${t}</button>`).join("")}</div>
+      <label class="fcampo"><b>Próxima ação</b><input id="crmAcao" maxlength="300" value="${esc(x.proxima_acao || "")}" placeholder="Ex.: mandar o documento do modelo econômico"></label>
+      <div class="fgrid"><label class="fcampo"><b>Cidades</b><input id="crmCid" maxlength="1000" value="${esc(x.cidades || "")}"></label>
+      <label class="fcampo"><b>Com quem fala</b><input id="crmCom" maxlength="200" value="${esc(x.interlocutor || "")}" placeholder="Ex.: o empresário"></label></div>
+      <label class="fcampo"><b>Motivo (se perdido ou pausado)</b><input id="crmMotivo" maxlength="300" value="${esc(x.motivo_perda || "")}"></label>
+      <label class="fcampo"><b>Notas</b><textarea id="crmNotas" rows="4" maxlength="4000">${esc(x.notas || "")}</textarea></label>
+      <p class="muted" style="font-size:12px">${R.ETAPAS.map(([, n, f]) => `<b>${esc(n)}</b>: ${esc(f)}`).join(" · ")}</p>
+      <div class="barra-acoes"><button class="btn pri" data-crm-salvar>Salvar</button></div><div class="err" role="status" aria-live="polite"></div></div>
+    ${hist.length ? `<div class="card"><h3 style="margin-top:0">Histórico de etapas</h3><ul style="margin:0">${hist.map((l) => `<li>${dt(String(l.em).slice(0, 10))}: ${l.de ? `${esc(R.NOME[l.de] || l.de)} → ` : "entrou como "}<b>${esc(R.NOME[l.para] || l.para)}</b></li>`).join("")}</ul></div>` : ""}
+    ${reun.length ? `<div class="card"><h3 style="margin-top:0">Reuniões e conversas</h3><div class="list">${reun.map((r) => `<div class="row"><span>${dt(String(r.dia).slice(0, 10))} · ${r.fonte === "whatsapp" ? "WhatsApp" : "reunião"}${r.etapa_final ? ` · ${esc(R.NOME[r.etapa_final])}` : ""}</span><button class="btn sm ghost" data-reun-abrir="${esc(r.id)}">Abrir</button></div>`).join("")}</div></div>` : ""}`;
+  }
   function telaReunioes() {
     const tag = `<div class="tag">Artistas · CRM</div>`;
-    if (S.reun === undefined || S.reun === null) { carregarReun(); return tag + "<h1>Reuniões comerciais</h1>" + carregando("as reuniões"); }
-    if (S.reun.erro) return /reunioes_comerciais|relation|schema cache/i.test(S.reun.erro) ? faltaSchema("Reuniões comerciais") : tag + `<h1>Reuniões comerciais</h1><div class="alert warn">${esc(S.reun.erro)}</div>`;
-    const L = S.reun, R = R_(), aberta = L.find((x) => x.id === S.reunAberta);
+    const R = R_();
+    if (S.crmAberto) { const x = S.crmAberto === "novo" ? {} : (Array.isArray(S.crm) ? S.crm : []).find((y) => y.id === S.crmAberto); if (x) return tag + telaCrmArtista(x, R); S.crmAberto = null; }
+    if (S.reun === undefined || S.reun === null) { carregarReun(); return tag + "<h1>CRM de artistas</h1>" + carregando("as reuniões"); }
+    if (S.reun.erro) return /reunioes_comerciais|relation|schema cache/i.test(S.reun.erro) ? faltaSchema("Reuniões comerciais") : tag + `<h1>CRM de artistas</h1><div class="alert warn">${esc(S.reun.erro)}</div>`;
+    const L = S.reun, aberta = L.find((x) => x.id === S.reunAberta);
     if (aberta) return tag + telaReuniao(aberta, R);
-    const fun = R.funil(L), total = fun.reduce((t, e) => t + e.artistas.length, 0);
-    const funil = `<div class="stats">${fun.filter((e) => !["perdido", "pausado"].includes(e.etapa) || e.artistas.length).map((e) => `<div title="${esc(e.artistas.join(", ") || "ninguém ainda")}">${kpi(String(e.artistas.length), e.nome)}</div>`).join("")}</div>`;
     const pend = L.filter((x) => x.status === "lida").length;
     const linha = (x) => { const [st, cl] = ST_REUN[x.status] || [x.status, ""]; const et = x.etapa_final ? R.NOME[x.etapa_final] : "";
       return `<div class="card" style="margin:0"><div class="row" style="align-items:flex-start"><span><b>${esc(x.artista)}</b>${x.interlocutor ? ` · com ${esc(x.interlocutor)}` : ""}
@@ -5105,9 +5186,11 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const f = (S.reunF ||= "abertas"), vis = L.filter((x) => f === "todas" || (f === "abertas" ? x.status !== "aprovada" : x.status === f));
     const artistas = [...new Set(L.map((x) => x.artista))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const hoje = new Date().toISOString().slice(0, 10);
-    return tag + `<h1>Reuniões comerciais</h1>
+    return tag + `<h1>CRM de artistas</h1>
+    <p class="sub">A base oficial dos artistas em negociação: desde 21/12/2026 ela fica no portal, não mais no Notion. Comece pelos recalls (com quem falar hoje). Aprovar uma reunião atualiza o artista aqui.</p>
+    ${blocoCrm(R)}
+    <h2>Reuniões e conversas</h2>
     <p class="sub">Cole a transcrição da reunião com o artista ou envie a conversa do WhatsApp. Em até 10 minutos chega a leitura: a etapa sugerida no CRM (com o trecho que sustenta), a próxima ação, o que faltou perguntar e o que saiu do padrão do Tranquilo. Você revisa, ajusta e aprova: só o que você aprova conta no funil. Acordo fora do padrão só fecha depois de alinhado com o time.</p>
-    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${total} artista${total === 1 ? "" : "s"} com reunião aprovada (passe o mouse para ver quem)</span></h3>${funil}
     <details class="card"${L.length ? "" : " open"}><summary><b>Nova reunião</b></summary>
       <div class="fgrid" style="margin-top:12px"><label class="fcampo"><b>Artista</b><input id="rcArt" maxlength="200" list="rcArts" placeholder="Ex.: Alessandra Leão"><datalist id="rcArts">${artistas.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
       <label class="fcampo"><b>Dia da reunião</b><input type="date" id="rcDia" max="${hoje}" value="${hoje}"></label>
@@ -5121,7 +5204,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     <h3>Reuniões${pend ? ` <span class="badge b-warn">${pend} para revisar</span>` : ""}</h3>
     <div class="filters"><select id="reunF" aria-label="Filtrar reuniões">${[["abertas", "A revisar e aguardando"], ["lida", "Lidas, para revisar"], ["aguardando", "Aguardando a leitura"], ["aprovada", "Aprovadas"], ["erro", "Leitura falhou"], ["todas", "Todas"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${t}</option>`).join("")}</select>
       <button class="btn sm ghost" data-reun-atualizar>Atualizar</button></div>
-    <div class="list">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertas" ? "Nenhuma reunião esperando você. Cole a próxima transcrição em Nova reunião." : "Nenhuma reunião com este filtro.")}</div>`;
+    <div class="list" id="reunLista">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertas" ? "Nenhuma reunião esperando você. Cole a próxima transcrição em Nova reunião." : "Nenhuma reunião com este filtro.")}</div>`;
   }
   function telaReuniao(x, R) {
     const l = x.leitura || {}, [st, cl] = ST_REUN[x.status] || [x.status, ""], ap = x.status === "aprovada", dis = ap ? " disabled" : "";
@@ -6695,7 +6778,22 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         { espera: "Enviando…", ok: "Enviada: a leitura chega em até 10 minutos.", st: "#rcErr" });
       return;
     }
-    const rAbr = t.closest("[data-reun-abrir]"); if (rAbr) { S.reunAberta = rAbr.dataset.reunAbrir; render(); window.scrollTo(0, 0); return; }
+    const rAbr = t.closest("[data-reun-abrir]"); if (rAbr) { S.crmAberto = null; S.reunAberta = rAbr.dataset.reunAbrir; render(); window.scrollTo(0, 0); return; }
+    // CRM de artistas (v49).
+    const cAbr = t.closest("[data-crm-abrir]"); if (cAbr) { S.crmAberto = cAbr.dataset.crmAbrir; render(); window.scrollTo(0, 0); return; }
+    if (t.closest("[data-crm-novo]")) { S.crmAberto = "novo"; render(); window.scrollTo(0, 0); return; }
+    if (t.closest("[data-crm-voltar]")) { S.crmAberto = null; render(); return; }
+    if (t.closest("[data-crm-atualizar]")) { S.crm = undefined; S.reun = undefined; render(); return; }
+    const cAd = t.closest("[data-crm-adiar]"); if (cAd) { const n = +cAd.dataset.crmAdiar; $("#crmData").value = new Date(Date.now() - 3 * 3600e3 + n * 864e5).toISOString().slice(0, 10); return; }
+    const cSal = t.closest("[data-crm-salvar]"); if (cSal) {
+      const card = cSal.closest("[data-crm]"), err = card.querySelector(".err"), cid = card.dataset.crm || null;
+      const m = { etapa: $("#crmEtapa").value, proxima_data: $("#crmData").value || null, proxima_acao: $("#crmAcao").value.trim() || null, cidades: $("#crmCid").value.trim() || null, interlocutor: $("#crmCom").value.trim() || null, motivo_perda: $("#crmMotivo").value.trim() || null, notas: $("#crmNotas").value.trim() || null };
+      if (!cid) { m.artista = $("#crmArt").value.trim(); if (!m.artista) { marcar($("#crmArt")); diz(err, "Escreva o nome do artista."); return; } }
+      if (["perdido", "pausado"].includes(m.etapa) && !m.motivo_perda) { marcar($("#crmMotivo")); diz(err, "Escreva o motivo (perdido ou pausado)."); return; }
+      await acao(cSal, async () => { await api.salvarCrm(cid, m); const [c, l] = await Promise.all([api.crm(), api.crmLog().catch(() => [])]); S.crm = c; S.crmLog = l; S.crmAberto = null; render(); },
+        { espera: "Salvando…", ok: "Salvo no CRM.", st: err });
+      return;
+    }
     if (t.closest("[data-reun-voltar]")) { S.reunAberta = null; render(); return; }
     if (t.closest("[data-reun-atualizar]")) { S.reun = undefined; render(); return; }
     if (t.closest("[data-reun-copiar]")) {
@@ -6710,7 +6808,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       if (st === "aprovada" && !m.etapa_final) { marcar($("#rcEtapa")); diz(err, "Escolha a etapa antes de aprovar."); return; }
       if (st === "aprovada" && ["perdido", "pausado"].includes(m.etapa_final) && !m.motivo_perda) { marcar($("#rcMotivo")); diz(err, "Escreva o motivo (perdido ou pausado)."); return; }
       const dados = st === "lida" && card.querySelector("#rcEtapa").disabled ? { status: "lida" } : st === "nova" ? { status: "aguardando" } : m;
-      await acao(rSal, async () => { await api.salvarReuniao(card.dataset.reun, dados); S.reun = await api.reunioes(); if (st === "aprovada") S.reunAberta = null; render(); },
+      await acao(rSal, async () => { await api.salvarReuniao(card.dataset.reun, dados); S.reun = await api.reunioes(); if (st === "aprovada") { S.reunAberta = null; S.crm = undefined; } render(); },
         { espera: "Salvando…", ok: st === "aprovada" ? "Aprovada: já conta no funil de artistas." : st === "nova" ? "Pedida: a nova leitura chega em até 10 minutos." : "Salvo.", st: err });
       return;
     }
@@ -6882,6 +6980,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     if (ev.target.id === "reembF") { S.reembF = ev.target.value; render(); $("#reembF")?.focus(); return; }
     if ((ev.target.id === "ctEv" || ev.target.id === "ctConta") && ctVarias() && !S.cPrep && ($("#ctEv")?.value === "__varias" || S.cPre?.ev === "__varias")) { S.cPre = { ev: $("#ctEv").value, conta: $("#ctConta").value }; const mod = $("#ctMod")?.value; render(); if (mod && $("#ctMod")) $("#ctMod").value = mod; return; }
     if (ev.target.id === "reunF") { S.reunF = ev.target.value; render(); $("#reunF")?.focus(); return; }
+    if (ev.target.id === "crmF") { S.crmF = ev.target.value; render(); $("#crmF")?.focus(); return; }
     // Conversa exportada do WhatsApp (.txt): lê no navegador, limpa e coloca na caixa para a Isa conferir antes de enviar.
     if (ev.target.id === "rcArq") {
       const f = ev.target.files?.[0]; if (!f) return;
