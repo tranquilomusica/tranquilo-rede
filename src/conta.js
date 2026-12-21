@@ -1283,7 +1283,7 @@ const TQConta = (() => {
   const GRUPOS_EQ = {
     g_hoje: ["Início", [["inicio", "Para você"], ["hoje", "Para você"], ["acompanhamento", "Acompanhamento"], ["feito", "Seu histórico"], ["evolucao", "Sua evolução"], ["geral", "A rede"], ["painel", "Painel da operação"], ["funil", "Funil de eventos"], ["operacao", "Operação"]]],
     g_datas: ["Datas", [["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["datas", "Datas do Notion"]]],
-    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["reunioes_com", "Reuniões comerciais"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
+    g_artistas: ["Artistas", [["prospeccao", "Prospecção de artistas"], ["candidatos_art", "Inscritos para abertura"], ["fichas_artistas", "Fichas dos artistas"], ["empresarios", "Empresários"], ["reunioes_com", "CRM de artistas"], ["base_artistas", "Base de artistas"], ["artistas", "Histórico dos artistas"]]],
     g_casas: ["Casas", [["candidatas", "Candidatas (Seja parceira)"], ["casas_cad", "Fichas das casas"], ["base_casas", "Base de casas"], ["casas", "Histórico das casas"], ["trilhas", "Treinamentos"]]],
     g_contratos: ["Contratos", [["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"]]],
     g_campanhas: ["Campanhas", [["preocupacao", "Shows que preocupam"], ["campanhas", "Campanhas"], ["candidatas", "Candidatas (Seja parceira)"], ["candidatos_art", "Artistas de abertura"], ["links_canal", "Links por canal"], ["demanda", "Demanda"]]],
@@ -1346,7 +1346,7 @@ const TQConta = (() => {
     if (t === "artista") { const l = [["passos", "Próximos passos"], ["inscricao", "Minha ficha"], ["disp_artista", "Disponibilidade"], ["contratos_meus", "Contrato"], ["reembolsos", "Reembolsos"], ["art_mkt", "Divulgação"], ["meu_hist", "Seu histórico"], ...doPac, ["duvidas", "Dúvidas"], ["conta", "Conta"]]; return S.emp ? [l[0], ["emp_artistas", "Seus artistas"], ...l.slice(1)] : l; }
     // Portal da casa (alinhamento com o Gui, 11/2026): só quatro áreas no menu. As telas de antes viram partes delas.
     if (t === "casa") return [...AREAS_CASA.filter(([a]) => subsDaArea(a).length), ["duvidas", "Dúvidas"], ["conta", "Conta"]];
-    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"], ...(reunioesLiberado() ? [["reunioes_com", "Reuniões comerciais"]] : []), ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
+    const base = [["inicio", "Para você"], ["painel", "Painel da operação"], ["datas_portal", "Criar datas"], ["lado_a_lado", "Artista e casa"], ["agenda_casas", "Agenda das casas"], ["fichas_artistas", "Fichas dos artistas"], ["casas_cad", "Cadastros de casas"], ["trilhas", "Treinamentos"], ["prontidao", "Prontidão"], ["acompanhamento", "Acompanhamento"], ["convites", "Convites"], ["demanda", "Demanda"], ["documentos", "Contratos e documentos"], ["reembolsos_eq", "Reembolsos da turnê"], ...(reunioesLiberado() ? [["reunioes_com", "CRM de artistas"]] : []), ["campanhas", "Campanhas"], ["materiais", "Materiais"], ["base", "Base de conhecimento"], ["metodo", "Método"], ["relatos", "Relatos"]];
     if (t === "adm") base.push(["pessoas", "Pessoas"], ["historico", "Histórico de alterações"]);
     // Equipe com área (Gui, Isa, Bruno): menu enxuto, só o que cada área usa no dia a dia, começando por "Hoje".
     if (menuAgrupado()) {
@@ -5134,7 +5134,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
       ${grupo("Sem próximo contato marcado", rc.semData, "", "abra e marque a data, para ninguém ficar esquecido")}
       ${!rc.atrasados.length && !rc.hoje.length && !rc.semana.length && !rc.semData.length ? '<p class="muted">Nenhum contato pendente.</p>' : ""}</div>`;
     const por = Object.fromEntries(R.ETAPAS.map(([k]) => [k, C.filter((x) => x.etapa === k).map((x) => x.artista)]));
-    const funil = `<div class="stats">${R.ETAPAS.filter(([k]) => !["perdido", "pausado"].includes(k) || por[k].length).map(([k, n]) => `<div title="${esc(por[k].join(", ") || "ninguém ainda")}">${kpi(String(por[k].length), n)}</div>`).join("")}</div>`;
+    const funil = `<div class="stats">${R.ETAPAS.filter(([k]) => !["perdido", "pausado"].includes(k) || por[k].length).map(([k, n]) => `<button type="button" class="kpi-btn${S.crmF === k ? " on" : ""}" data-crm-etapa="${k}" aria-pressed="${S.crmF === k}" title="${esc(por[k].join(", ") || "ninguém ainda")}">${kpi(String(por[k].length), n)}</button>`).join("")}</div>`;
     const cv = R.conversao(S.crmLog), comBase = cv.filter((c) => c.base >= 5);
     const conv = comBase.length ? `<p class="muted" style="font-size:13px">Conversão real (histórico do CRM): ${cv.map((c) => `${esc(R.NOME[c.de])} → ${esc(R.NOME[c.para])}: <b>${c.taxa == null ? "–" : Math.round(c.taxa * 100) + "%"}</b> (${c.chegaram} de ${c.base})`).join(" · ")}</p>` : `<p class="muted" style="font-size:13px">A conversão real por etapa aparece aqui quando houver pelo menos 5 artistas passando por cada etapa (o CRM guarda cada mudança).</p>`;
     const f = (S.crmF ||= "abertos"), vis = C.filter((x) => f === "todos" || (f === "abertos" ? R.ABERTAS.includes(x.etapa) : f === "conferir" ? !!x.conferir : x.etapa === f)).sort((a, b) => (d(a) || "9999").localeCompare(d(b) || "9999") || a.artista.localeCompare(b.artista, "pt-BR"));
@@ -5144,7 +5144,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
         <span>${x.conferir ? '<span class="badge b-warn">conferir</span> ' : ""}<span class="badge${x.etapa === "ganho_comercial" || x.etapa === "contrato_assinado" ? " b-good" : x.etapa === "perdido" ? " b-crit" : ""}">${esc(R.NOME[x.etapa] || x.etapa)}</span></span></div>
         <div class="barra-acoes" style="margin-top:8px"><button class="btn sm" data-crm-abrir="${esc(x.id)}">Abrir</button></div></div>`;
     return `${recalls}
-    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${C.length} no CRM (passe o mouse para ver quem)</span></h3>${funil}${conv}
+    <h3>Funil de artistas <span class="muted" style="font-size:13px;font-weight:400">· ${C.length} no CRM · toque numa etapa para ver quem está nela</span></h3>${funil}${conv}
     <div class="filters"><select id="crmF" aria-label="Filtrar artistas">${[["abertos", "Em negociação"], ["conferir", `Para conferir (${nConf})`], ...R.ETAPAS.map(([k, n]) => [k, n]), ["todos", "Todos"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
       <button class="btn sm" data-crm-novo>+ Artista</button><button class="btn sm ghost" data-crm-atualizar>Atualizar</button></div>
     <div class="list" id="crmLista">${vis.map(linha).join("") || vazio("Nada por aqui", C.length ? "Nenhum artista com este filtro." : "O CRM está vazio. A importação do Notion roda na próxima atualização; ou adicione em + Artista.")}</div>`;
@@ -5187,24 +5187,24 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const artistas = [...new Set(L.map((x) => x.artista))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const hoje = new Date().toISOString().slice(0, 10);
     return tag + `<h1>CRM de artistas</h1>
-    <p class="sub">A base oficial dos artistas em negociação: desde 21/12/2026 ela fica no portal, não mais no Notion. Comece pelos recalls (com quem falar hoje). Aprovar uma reunião atualiza o artista aqui.</p>
+    <p class="sub">Com quem falar hoje, em que etapa está cada artista e qual o próximo passo. Substitui a base do Notion.</p>
     ${blocoCrm(R)}
     <h2>Reuniões e conversas</h2>
-    <p class="sub">Cole a transcrição da reunião com o artista ou envie a conversa do WhatsApp. Em até 10 minutos chega a leitura: a etapa sugerida no CRM (com o trecho que sustenta), a próxima ação, o que faltou perguntar e o que saiu do padrão do Tranquilo. Você revisa, ajusta e aprova: só o que você aprova conta no funil. Acordo fora do padrão só fecha depois de alinhado com o time.</p>
-    <details class="card"${L.length ? "" : " open"}><summary><b>Nova reunião</b></summary>
+    <p class="sub">Cole a transcrição ou envie a conversa do WhatsApp. Em até 10 minutos chega a sugestão de etapa e de próximo passo. Você revisa e aprova, e o artista é atualizado no CRM.</p>
+    <details class="card"${L.length ? "" : " open"}><summary><b>+ Enviar reunião ou conversa</b></summary>
       <div class="fgrid" style="margin-top:12px"><label class="fcampo"><b>Artista</b><input id="rcArt" maxlength="200" list="rcArts" placeholder="Ex.: Alessandra Leão"><datalist id="rcArts">${artistas.map((a) => `<option value="${esc(a)}">`).join("")}</datalist></label>
       <label class="fcampo"><b>Dia da reunião</b><input type="date" id="rcDia" max="${hoje}" value="${hoje}"></label>
       <label class="fcampo"><b>Com quem (opcional)</b><input id="rcCom" maxlength="200" placeholder="Ex.: o empresário, Fulano"></label></div>
       <div class="fgrid"><label class="fcampo"><b>O que é</b><select id="rcFonte"><option value="reuniao">Reunião ou ligação (transcrição)</option><option value="whatsapp">Conversa de WhatsApp</option></select></label>
-      <label class="fcampo"><b>Conversa do WhatsApp (arquivo .txt)</b><input type="file" id="rcArq" accept=".txt,text/plain"></label></div>
-      <p class="muted" style="font-size:12px;margin-top:-4px">No WhatsApp: abra a conversa › ⋮ (ou o nome do contato no iPhone) › Exportar conversa › <b>Sem mídia</b>. No iPhone vem um .zip: abra e envie o .txt que está dentro. Também dá para colar o texto abaixo. Data, hora, telefones e e-mails saem antes de enviar.</p>
+      <div class="fcampo"><b>Conversa do WhatsApp (opcional)</b><div class="row" style="justify-content:flex-start;gap:10px"><label class="btn sm" style="cursor:pointer">Escolher arquivo .txt<input type="file" id="rcArq" accept=".txt,text/plain" class="sr-only"></label><span class="muted" id="rcArqNome" style="font-size:13px">nenhum arquivo</span></div></div></div>
+      <details class="muted" style="font-size:12.5px;margin:-4px 0 8px"><summary>Como exportar a conversa do WhatsApp</summary><p style="margin:6px 0 0">Abra a conversa › ⋮ (no iPhone, toque no nome do contato) › Exportar conversa › <b>Sem mídia</b>. No iPhone vem um .zip: abra e envie o .txt que está dentro. Também dá para colar o texto abaixo. Data, hora, telefones e e-mails são apagados antes de enviar.</p></details>
       <label class="fcampo"><b>Transcrição ou conversa</b><textarea id="rcTr" rows="8" maxlength="200000" placeholder="Cole aqui a transcrição inteira (Granola, Meet, Zoom, gravador do celular) ou a conversa do WhatsApp."></textarea></label>
       <p class="muted" style="font-size:12px">Avise o artista no começo da reunião que ela está sendo gravada e transcrita. Só a Agenda e a administração veem as transcrições.</p>
       <div class="barra-acoes"><button class="btn pri" data-reun-criar>Enviar para leitura</button></div><div class="err" id="rcErr" role="status" aria-live="polite"></div></details>
     <h3>Reuniões${pend ? ` <span class="badge b-warn">${pend} para revisar</span>` : ""}</h3>
     <div class="filters"><select id="reunF" aria-label="Filtrar reuniões">${[["abertas", "A revisar e aguardando"], ["lida", "Lidas, para revisar"], ["aguardando", "Aguardando a leitura"], ["aprovada", "Aprovadas"], ["erro", "Leitura falhou"], ["todas", "Todas"]].map(([k, t]) => `<option value="${k}"${k === f ? " selected" : ""}>${t}</option>`).join("")}</select>
       <button class="btn sm ghost" data-reun-atualizar>Atualizar</button></div>
-    <div class="list" id="reunLista">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertas" ? "Nenhuma reunião esperando você. Cole a próxima transcrição em Nova reunião." : "Nenhuma reunião com este filtro.")}</div>`;
+    <div class="list" id="reunLista">${vis.map(linha).join("") || vazio("Nada por aqui", f === "abertas" ? "Nenhuma reunião esperando você. Envie a próxima em + Enviar reunião ou conversa." : "Nenhuma reunião com este filtro.")}</div>`;
   }
   function telaReuniao(x, R) {
     const l = x.leitura || {}, [st, cl] = ST_REUN[x.status] || [x.status, ""], ap = x.status === "aprovada", dis = ap ? " disabled" : "";
@@ -6781,6 +6781,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     const rAbr = t.closest("[data-reun-abrir]"); if (rAbr) { S.crmAberto = null; S.reunAberta = rAbr.dataset.reunAbrir; render(); window.scrollTo(0, 0); return; }
     // CRM de artistas (v49).
     const cAbr = t.closest("[data-crm-abrir]"); if (cAbr) { S.crmAberto = cAbr.dataset.crmAbrir; render(); window.scrollTo(0, 0); return; }
+    const etp = t.closest("[data-crm-etapa]"); if (etp) { const k = etp.dataset.crmEtapa; S.crmF = S.crmF === k ? "abertos" : k; render(); $("#crmLista")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
     if (t.closest("[data-crm-novo]")) { S.crmAberto = "novo"; render(); window.scrollTo(0, 0); return; }
     if (t.closest("[data-crm-voltar]")) { S.crmAberto = null; render(); return; }
     if (t.closest("[data-crm-atualizar]")) { S.crm = undefined; S.reun = undefined; render(); return; }
@@ -6984,6 +6985,7 @@ if(h.charAt(0)==="#"){e.preventDefault();var id=decodeURIComponent(h.slice(1)),e
     // Conversa exportada do WhatsApp (.txt): lê no navegador, limpa e coloca na caixa para a Isa conferir antes de enviar.
     if (ev.target.id === "rcArq") {
       const f = ev.target.files?.[0]; if (!f) return;
+      const nm = $("#rcArqNome"); if (nm) nm.textContent = f.name;
       if (f.size > 3e6) { diz($("#rcErr"), "Arquivo grande demais (até 3 MB). Exporte \"Sem mídia\"."); return; }
       if (/\.zip$/i.test(f.name)) { diz($("#rcErr"), "Veio um .zip: abra o arquivo e envie o .txt que está dentro."); return; }
       const z = window.TQReunioes.limparWhatsApp(await f.text());
