@@ -1,9 +1,12 @@
 # Importa a base Oportunidades do Notion para o CRM de artistas oficial do portal (v49, 21/12/2026), no homolog e na produção.
-# Só acrescenta (quem já está no CRM não muda). Roda ao publicar este arquivo ou o script, e à mão (Actions › Run workflow).
+# Só acrescenta (quem já está no CRM não muda). Roda ao publicar, de hora em hora e à mão (Actions › Run workflow).
 # O log só tem contagens. O resultado fica na branch rotina-crm.
 name: Importar CRM do Notion
 on:
   workflow_dispatch:
+  # De hora em hora tenta de novo (só acrescenta quem falta): basta liberar a base no Notion, sem clicar em nada aqui.
+  schedule:
+    - cron: '17 * * * *'
   push:
     branches: [main]
     paths: ['scripts/importar-crm.mjs', '.github/workflows/importar-crm.yml']
@@ -19,7 +22,8 @@ jobs:
         with:
           node-version: 22
       # Espera o aplicar-schema criar a tabela (os dois rodam no mesmo push).
-      - run: sleep 240
+      - if: github.event_name == 'push'
+        run: sleep 240
       - run: node scripts/importar-crm.mjs
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

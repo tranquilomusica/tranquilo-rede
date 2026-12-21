@@ -20,7 +20,7 @@ const lit = (s) => (s == null || s === '' ? 'null' : `'${String(s).replace(/'/g,
 let linhas;
 try { linhas = await consultarTudo(NT, OPORTUNIDADES_DS); }
 catch (e) {
-  await fim(e.status === 404 || e.status === 403 ? 'notion: SEM ACESSO à base Oportunidades. No Notion: abra a base › ••• › Conexões › adicione a integração do portal.' : `notion: falhou (${e.status || 'rede'})`);
+  await fim(e.status === 404 || e.status === 403 ? 'notion: SEM ACESSO à base Oportunidades. No Notion: abra a base › ••• › Conexões › adicione a integração "Portal da Rede – Candidatas".' : `notion: falhou (${e.status || 'rede'})`);
   process.exit(0);
 }
 const ops = linhas.map((p) => {
