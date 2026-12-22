@@ -10,6 +10,13 @@ const R = ctx.window.TQReunioes;
 // --- módulo ---
 ok(R.ESQUEMA.required.length === Object.keys(R.ESQUEMA.properties).length && R.ESQUEMA.additionalProperties === false, 'formato da IA: todo campo obrigatório e nada além (saída estruturada)');
 ok(JSON.stringify(R.ESQUEMA.properties.etapa.enum) === JSON.stringify(R.CHAVES), 'a IA só pode escolher etapas do CRM');
+// Chaves do funil (Thales, 21/12): 5 fases, cada etapa ativa em exatamente uma; perdido e pausado ficam fora.
+{ const ativas = R.ETAPAS.map(([k]) => k).filter((k) => !['perdido', 'pausado'].includes(k));
+  ok(R.FASES.length === 5 && ativas.every((k) => R.FASES.filter(([, , ks]) => ks.includes(k)).length === 1), 'funil: toda etapa ativa cai em uma fase só');
+  const F = R.fases(['nao_iniciado', 'abordagem', 'abordagem', 'simulacao', 'apresentacao', 'proposta', 'agenda', 'fechado', 'perdido', 'pausado'].map((etapa) => ({ etapa })));
+  const l = Object.fromEntries(F.linhas.map((x) => [x.f, x]));
+  ok(F.total === 8 && F.fora.length === 2 && l.qualificacao.quem.length === 2 && l.ganho.quem.length === 2, 'funil: conta quem está em cada fase e deixa perdido e pausado de fora');
+  ok(l.qualificacao.chegaram === 5 && l.interessado.chegaram === 3 && Math.round(l.ganho.passagem * 100) === 67, 'funil: quem chegou até a fase e a passagem entre fases'); }
 const n = R.normalizar({ etapa: 'inventada', proxima_data: '2026-02-30', resumo: 'me liga 81 99999-1234 ou a@b.com', faltou_perguntar: ['cidades', '', 3] });
 ok(n.etapa === 'abordagem' && n.proxima_data === '' && !/9999|@/.test(n.resumo), 'leitura da IA é limpa: etapa inválida, data impossível e contatos saem');
 ok(R.normalizar({ etapa: 'proposta', proxima_data: '2027-01-15' }).proxima_data === '2027-01-15', 'data válida passa');

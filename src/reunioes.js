@@ -26,6 +26,25 @@
   ];
   const NOME = Object.fromEntries(ETAPAS.map(([k, n]) => [k, n]));
   const CHAVES = ETAPAS.map(([k]) => k);
+  // As "chaves" do funil (Thales, 21/12/2026): o funil junta as etapas do processo comercial em 5 fases. O interesse real
+  // só se confirma depois da simulação; "interessado" é quem recebeu a proposta completa; ganho é agenda em diante.
+  const FASES = [
+    ["nao_abordado", "Não abordado", ["nao_iniciado"]],
+    ["abordado", "Abordado", ["abordagem"]],
+    ["qualificacao", "Qualificação", ["apresentacao", "simulacao"]],
+    ["interessado", "Interessado", ["proposta"]],
+    ["ganho", "Ganho comercial", ["agenda", "formalizacao", "fechado"]],
+  ];
+  const FASE_DE = Object.fromEntries(FASES.flatMap(([f, , ks]) => ks.map((k) => [k, f])));
+  // Quantos estão em cada fase, quantos chegaram até ela (ela ou depois) e a passagem de uma fase para a seguinte.
+  function fases(crm) {
+    const ativos = (crm || []).filter((x) => FASE_DE[x.etapa]);
+    const linhas = FASES.map(([f, nome, ks], i) => ({ f, nome, etapas: ks, i, quem: ativos.filter((x) => FASE_DE[x.etapa] === f) }));
+    for (const l of linhas) l.chegaram = ativos.filter((x) => FASES.findIndex(([f]) => f === FASE_DE[x.etapa]) >= l.i).length;
+    for (const l of linhas) { const ant = linhas[l.i - 1]; l.passagem = ant && ant.chegaram ? l.chegaram / ant.chegaram : null; }
+    const fora = (crm || []).filter((x) => !FASE_DE[x.etapa]);
+    return { linhas, fora, total: ativos.length };
+  }
   // O que uma reunião comercial precisa trazer para a proposta e o contrato andarem.
   const CHECK = [
     ["cidades", "Em quais cidades quer tocar", /cidade|capital|nordeste|sul|sudeste|recife|salvador|s[aã]o paulo|rio|bh|belo horizonte|curitiba|porto alegre|fortaleza|bras[ií]lia/i],
@@ -200,7 +219,7 @@ ${PADRAO.map(([, n, f]) => `  - ${n}: ${f}`).join("\n")}
     for (const l of log || []) { const i = SEQUENCIA.indexOf(l.para); if (i < 0) continue; for (let j = 0; j <= i; j++) passou[SEQUENCIA[j]].add(l.artista_id); }
     return SEQUENCIA.slice(0, -1).map((k, i) => { const a = passou[k].size, b = passou[SEQUENCIA[i + 1]].size; return { de: k, para: SEQUENCIA[i + 1], base: a, chegaram: b, taxa: a ? b / a : null }; });
   }
-  const api = { ETAPAS, OBJECOES, NOME, CHAVES, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar, DO_NOTION, CONFERIR_NOTION, ABERTAS, recalls, conversao };
+  const api = { ETAPAS, OBJECOES, NOME, CHAVES, FASES, FASE_DE, fases, CHECK, PADRAO, FECHA, SISTEMA, ESQUEMA, normalizar, porRegras, funil, semContato, limparWhatsApp, precisaAlinhar, DO_NOTION, CONFERIR_NOTION, ABERTAS, recalls, conversao };
   raiz.TQReunioes = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
