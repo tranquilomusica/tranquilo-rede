@@ -4820,3 +4820,11 @@ begin
   return new;
 end $$;
 revoke all on function reuniao_trava_padrao() from public, anon, authenticated;
+
+-- v51 (22/12/2026, pedido da Isa): nova objeção no CRM, "Não quer circular em formação intimista" (nao_quer_intimista).
+alter table crm_artistas drop constraint if exists crm_campos_v7_ok;
+alter table crm_artistas add constraint crm_campos_v7_ok check (
+  (origem_contato is null or length(origem_contato) <= 200)
+  and (publico_medio is null or publico_medio between 0 and 100000)
+  and (ticket_medio is null or ticket_medio between 0 and 10000)
+  and (objecao is null or objecao in ('ja_tem_casas', 'ganha_mais_sozinho', 'percentual_baixo', 'esperava_publico', 'ja_tem_booker', 'sem_campanha', 'nao_quer_intimista', 'inseguranca', 'sem_resposta', 'outra')));

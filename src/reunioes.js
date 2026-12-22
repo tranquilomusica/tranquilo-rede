@@ -9,11 +9,11 @@
   const ETAPAS = [
     ["nao_iniciado", "Não abordado", "Na lista de prospecção, ainda sem a primeira mensagem."],
     ["abordagem", "1. Abordagem", "Recebeu a primeira mensagem. Avança quando mostra interesse em conhecer o produto."],
-    ["apresentacao", "2. Apresentação", "Recebeu a apresentação resumida (sem e com Tranquilo). Avança quando manda cidades, público médio e ticket médio."],
-    ["simulacao", "3. Simulação", "Recebeu a simulação econômica. Avança com aderência econômica e intenção de realizar (gostar dos números não é fechamento)."],
-    ["proposta", "4. Proposta completa", "Recebeu o documento completo. Avança só com concordância expressa com o modelo e as condições."],
+    ["apresentacao", "2. Apresentação resumida + SEM/COM", "Recebeu a apresentação resumida e o comparativo sem e com Tranquilo. Avança quando manda os dados para a simulação: cidades, público médio e ticket médio."],
+    ["simulacao", "3. Simulação econômica", "Recebeu a simulação econômica. Avança com aderência econômica e intenção de realizar (gostar dos números não é fechamento)."],
+    ["proposta", "4. Proposta comercial completa", "Recebeu o documento completo. Avança só com concordância expressa com o modelo e as condições."],
     ["agenda", "5. Agenda", "Concordou com o modelo; montando as datas. Avança com o aceite das datas e das condições específicas."],
-    ["formalizacao", "6. Formalização", "Aceitou datas e condições; contrato em preparação ou assinatura."],
+    ["formalizacao", "6. Formalização", "Aceitou datas e condições; contrato em preparação ou assinatura. Avança com o contrato formalizado e o handoff feito."],
     ["fechado", "Fechado", "Contrato assinado e passado para o marketing e a operação."],
     ["perdido", "Perdido", "Disse não (negativa expressa) ou não há aderência; registrar o motivo."],
     ["pausado", "Pausado", "Sem resposta ou quer seguir mais para frente; registrar quando retomar."],
@@ -22,7 +22,7 @@
   const OBJECOES = [
     ["ja_tem_casas", "Já temos casas"], ["ganha_mais_sozinho", "Ganhamos mais sozinhos"], ["percentual_baixo", "Percentual baixo"],
     ["esperava_publico", "Esperávamos público do Tranquilo"], ["ja_tem_booker", "Já temos booker"], ["sem_campanha", "Não conseguimos fazer campanha"],
-    ["inseguranca", "Insegurança"], ["sem_resposta", "Sem resposta"], ["outra", "Outra"],
+    ["nao_quer_intimista", "Não quer circular em formação intimista"], ["inseguranca", "Insegurança"], ["sem_resposta", "Sem resposta"], ["outra", "Outra"],
   ];
   const NOME = Object.fromEntries(ETAPAS.map(([k, n]) => [k, n]));
   const CHAVES = ETAPAS.map(([k]) => k);

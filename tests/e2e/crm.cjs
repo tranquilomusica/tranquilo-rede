@@ -44,7 +44,7 @@ const B = process.env.BASE || 'http://localhost:8790/'; const res = []; const ok
     ok(/5\. Agenda/i.test(await p.textContent('#crmLista')) && /Mandar o contrato/.test(t), 'reunião aprovada leva a etapa e a próxima ação para o CRM');
     await p.click('[data-crm-abrir]'); await p.waitForTimeout(400);
     t = await tudo();
-    ok(/Histórico de etapas/.test(t) && /4\. Proposta completa → 5\. Agenda/.test(t) && /Reuniões e conversas/.test(t), 'ficha do artista: histórico de etapas e reuniões');
+    ok(/Histórico de etapas/.test(t) && /4\. Proposta comercial completa → 5\. Agenda/.test(t) && /Reuniões e conversas/.test(t), 'ficha do artista: histórico de etapas e reuniões');
     ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'sem rolagem lateral no celular');
   } catch (e) { ok(false, 'erro: ' + e.message); }
   ok(!erros.length, 'sem erro JS ' + erros.join(' | '));
