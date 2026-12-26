@@ -1,0 +1,15 @@
+resultado success
+evento schedule
+segredo 1
+notion 1
+em 2026-12-26T15:40:59Z
+commit 8122d9b7a8c87b94690f2c6cbb4b699eb2125d0a
+--- linhas finais ---
+Material de divulgação: 9 de 365 artistas com material na página.
+Aviso: 14 data(s) com status contraditório no Notion ficaram fora da agenda pública (confira Status × Situação artística × Liberação).
+Código sem minificar (esbuild não instalado)
+Fonte: API do Notion
+291 eventos (+ 89 propostas só no funil) · 203 realizados · 28 futuros · 16 cidades
+Bases do Notion (API do Notion): 230 casas (37 com eventos) · 1241 artistas (337 com eventos)
+231 pacotes de acesso (192 artistas, 37 casas, equipe, adm)
+Publicado em gh-pages.
