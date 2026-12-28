@@ -11,6 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { consultarTudo, valor, EVENTOS_DS, diaEmSP } from './dados.mjs';
+import { classificar } from './conferencia-regra.mjs';
 
 const token = process.env.NOTION_TOKEN;
 if (!token) { console.log('PULADO sem NOTION_TOKEN'); process.exit(0); }
@@ -21,18 +22,18 @@ const hoje = publicado.hoje;
 
 // Regra escrita de novo, de propósito, a partir do Notion cru: vai para a agenda pública a data futura que está confirmada
 // (status operacional, ou artista confirmou e a casa liberou/fechou) e não é teste nem modelo.
-const OPERACIONAL = ['Data confirmada', 'Pré-produção', 'Vendas abertas', 'Em andamento'];
 const linkValido = (l) => (l && /^https?:\/\//i.test(l) && !/linkdesativado|linkinutilizado/.test(l) ? l : null);
 const esperado = new Map();
+const contraditorias = new Set();
 const paginas = await consultarTudo(token, EVENTOS_DS);
 for (const pg of paginas) {
   if (pg.in_trash || pg.archived) continue;
   const P = pg.properties, v = (n) => valor(P[n]);
   const nome = v('Nome') || '', dia = diaEmSP(v('Data') || ''), st = v('Status'), sa = v('Situação artística da data');
   if (!dia || dia < hoje || /\bTESTE\b|\(teste\)|teste-e2e/i.test(nome) || /^novo evento \(modelo\)$/i.test(nome.trim())) continue;
-  const casaOk = v('Liberação da casa') === 'Liberada' || v('Posição da casa') === '✅ Fechada';
-  const confirmada = OPERACIONAL.includes(st) || (sa === 'Confirmada pelo artista' && casaOk && !['Cancelado', 'Adiado', 'Duplicado'].includes(st));
-  if (confirmada && sa !== 'Não segue') esperado.set(pg.id.replace(/-/g, ''), { d: dia, l: linkValido(v('Link público de ingressos')) });
+  const tipo = classificar({ status: st, artistica: sa, liberacao: v('Liberação da casa'), posicao: v('Posição da casa') });
+  if (tipo === 'agenda') esperado.set(pg.id.replace(/-/g, ''), { d: dia, l: linkValido(v('Link público de ingressos')) });
+  else if (tipo === 'contraditoria') contraditorias.add(pg.id.replace(/-/g, ''));
 }
 
 const noAr = new Map(publicado.agenda.map((x) => [x.id, x]));
@@ -42,6 +43,9 @@ const diaErrado = [...esperado].filter(([id, e]) => noAr.has(id) && noAr.get(id)
 const linkErrado = [...esperado].filter(([id, e]) => noAr.has(id) && (noAr.get(id).l || null) !== e.l).length;
 let totalErros = aMais + faltando + diaErrado + linkErrado;
 console.log(`${totalErros ? 'FALHA' : 'OK   '} agenda pública × Notion: ${noAr.size} no ar, ${esperado.size} confirmadas no Notion · ${aMais} a mais · ${faltando} faltando · ${diaErrado} com dia diferente · ${linkErrado} com link diferente`);
+// Contraditória que foi ao ar já conta acima como "a mais" (o build não deveria publicá-la). As que ficaram fora são aviso:
+// não é erro de publicação, é o Status do Notion que precisa ser acertado (só a contagem: o log é público).
+if (contraditorias.size) console.log(`AVISO ${contraditorias.size} data(s) futura(s) com artista confirmado e casa fechada, mas Status ainda de antes da confirmação no Notion: ficam fora da agenda pública até alguém mudar o Status para "Data confirmada" (ou desmarcar a confirmação)`);
 
 // ---------- funil interno (pacote da adm) × Notion ----------
 const SEGREDO = process.env.SITE_SECRET;
