@@ -4828,3 +4828,82 @@ alter table crm_artistas add constraint crm_campos_v7_ok check (
   and (publico_medio is null or publico_medio between 0 and 100000)
   and (ticket_medio is null or ticket_medio between 0 and 10000)
   and (objecao is null or objecao in ('ja_tem_casas', 'ganha_mais_sozinho', 'percentual_baixo', 'esperava_publico', 'ja_tem_booker', 'sem_campanha', 'nao_quer_intimista', 'inseguranca', 'sem_resposta', 'outra')));
+
+-- ============================================================================================================
+-- v52 (29/12/2026, cenário acelerado aprovado pelo Thales): identidade única de artistas e casas — FUNDAÇÃO (aditivo).
+-- Um registro canônico por artista e por casa, para ligar CRM, ficha, conta, contrato e datas por chave estável, no
+-- lugar do casamento por texto (crm_artistas.artista, datas_portal.artistas jsonb, perfis.vinculo_nome). A casa já tinha
+-- âncora em cadastros_casas, mas presa ao login; aqui ela passa a existir mesmo sem conta.
+-- Esta etapa é SÓ ADITIVA: cria as entidades e uma ligação a partir do CRM (nula). Nenhuma tela lê por elas ainda; o
+-- backfill a partir do Notion e a conferência (Isa: artistas, Gui: casas) vêm na etapa seguinte, com "zero duplicado".
+-- Idempotente. Rollback: como nada lê as tabelas/coluna novas, reverter o commit (ou removê-las) não afeta o portal.
+-- ============================================================================================================
+
+-- Entidade canônica de artista. A grafia oficial fica em "nome"; "apelidos" guarda as variações (ex.: YOÚN/YOÙN).
+create table if not exists artistas (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null check (length(trim(nome)) between 1 and 200),
+  apelidos text[],
+  notion_id text unique,                                     -- ponte com a base Artistas do Notion; nulo até casar
+  perfil_id uuid references perfis (id) on delete set null,  -- a conta da artista, quando existe
+  sensivel boolean not null default false,                   -- artista sensível (espelha artistas_sensiveis)
+  conferir text check (conferir is null or length(conferir) <= 300),  -- aviso da importação a conferir (Isa)
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create unique index if not exists artistas_nome_uk on artistas (lower(trim(nome)));
+
+-- Entidade canônica de casa, desacoplada do login: existe mesmo sem conta. cadastro_id liga ao auto-cadastro, quando houver.
+create table if not exists casas (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null check (length(trim(nome)) between 1 and 200),
+  cidade text check (cidade is null or length(cidade) <= 120),
+  notion_casa_id text unique,                                -- ponte com a base Casas do Notion; nulo até casar
+  cadastro_id uuid references cadastros_casas (id) on delete set null,
+  conferir text check (conferir is null or length(conferir) <= 300),  -- aviso da importação a conferir (Gui)
+  criado_em timestamptz not null default now(),
+  atualizado_em timestamptz not null default now()
+);
+create unique index if not exists casas_nome_cidade_uk on casas (lower(trim(nome)), coalesce(lower(trim(cidade)), ''));
+
+-- Ligação a partir do CRM (nula; preenchida no backfill). O texto crm_artistas.artista segue valendo na transição.
+alter table crm_artistas add column if not exists artista_id uuid references artistas (id) on delete set null;
+
+-- Carimbo de atualizado_em; criado_em não muda depois de criado.
+create or replace function identidade_carimbo() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  new.atualizado_em := now();
+  if tg_op = 'UPDATE' then new.criado_em := old.criado_em; end if;
+  return new;
+end $$;
+drop trigger if exists trg_artistas_carimbo on artistas;
+create trigger trg_artistas_carimbo before insert or update on artistas for each row execute function identidade_carimbo();
+drop trigger if exists trg_casas_carimbo on casas;
+create trigger trg_casas_carimbo before insert or update on casas for each row execute function identidade_carimbo();
+
+-- Acesso: toda a equipe lê (datas, funil e painéis vão usar). Artistas: a Agenda (Isa) cria/edita; Casas: as Operações
+-- (Gui). Apagar, só a administração. Nesta etapa nada disso fica exposto para artista/casa logados.
+alter table artistas enable row level security;
+drop policy if exists artistas_ler on artistas;
+create policy artistas_ler on artistas for select using (eh_equipe());
+drop policy if exists artistas_criar on artistas;
+create policy artistas_criar on artistas for insert with check (area_ok('agenda'));
+drop policy if exists artistas_editar on artistas;
+create policy artistas_editar on artistas for update using (area_ok('agenda')) with check (area_ok('agenda'));
+drop policy if exists artistas_apagar on artistas;
+create policy artistas_apagar on artistas for delete using (eh_adm());
+revoke all on artistas from anon;
+grant select, insert, update, delete on artistas to authenticated;
+
+alter table casas enable row level security;
+drop policy if exists casas_ler on casas;
+create policy casas_ler on casas for select using (eh_equipe());
+drop policy if exists casas_criar on casas;
+create policy casas_criar on casas for insert with check (area_ok('operacoes'));
+drop policy if exists casas_editar on casas;
+create policy casas_editar on casas for update using (area_ok('operacoes')) with check (area_ok('operacoes'));
+drop policy if exists casas_apagar on casas;
+create policy casas_apagar on casas for delete using (eh_adm());
+revoke all on casas from anon;
+grant select, insert, update, delete on casas to authenticated;
