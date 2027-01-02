@@ -1,0 +1,7 @@
+OK    agenda pública × Notion: 28 no ar, 28 confirmadas no Notion · 0 a mais · 0 faltando · 0 com dia diferente · 0 com link diferente
+AVISO 14 data(s) futura(s) com artista confirmado e casa fechada, mas Status ainda de antes da confirmação no Notion: ficam fora da agenda pública até alguém mudar o Status para "Data confirmada" (ou desmarcar a confirmação)
+OK    capacidade das casas no funil: 229 de 264 datas com capacidade
+OK    metas do funil: 4 meses configurados (segredo FUNIL_METAS)
+OK    funil interno × Notion: 264 datas no painel, 264 no Notion (desde 2026-06-02) · 0 a mais · 0 faltando · todos os campos iguais
+      publicado em 2027-01-02T11:40:33.534Z (fonte: API do Notion); conferido em 2027-01-02T11:40:58.628Z
+commit 7972c1cfe764a13eae71084f75e7b8ff23d018b2 (push)
