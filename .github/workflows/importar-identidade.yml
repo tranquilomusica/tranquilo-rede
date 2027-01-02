@@ -1,0 +1,37 @@
+# Consolida a identidade única (artistas e casas) do Notion para a base canônica do portal — SÓ NO HOMOLOG.
+# Só acrescenta (quem já está na base não muda). O log só tem contagens; o resultado fica na branch rotina-identidade.
+# À mão (Actions › Run workflow), no schedule (quando estiver na main) e ao publicar este arquivo.
+name: Consolidar identidade (homolog)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 */6 * * *'
+  push:
+    branches: [main]
+    paths: ['scripts/importar-identidade.mjs', 'scripts/identidade-dedupe.mjs', 'scripts/bases.mjs', '.github/workflows/importar-identidade.yml']
+permissions:
+  contents: write
+concurrency: { group: importar-identidade, cancel-in-progress: false }
+jobs:
+  consolidar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Espera o aplicar-schema criar as tabelas quando os dois rodam no mesmo push.
+      - if: github.event_name == 'push'
+        run: sleep 240
+      - run: node scripts/importar-identidade.mjs
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN || secrets.NOTION_TOKEN_CANDIDATAS }}
+      - name: Guardar resultado na branch rotina-identidade
+        if: always()
+        run: |
+          mkdir -p /tmp/r && cp identidade.txt /tmp/r/resultado.txt 2>/dev/null || echo "sem resultado" > /tmp/r/resultado.txt
+          cd /tmp/r && printf 'execução %s\nem %s\n' "${{ job.status }}" "$(date -u +%FT%TZ)" >> resultado.txt
+          git init -q -b rotina-identidade && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Resultado da consolidação de identidade"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" rotina-identidade
