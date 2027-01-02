@@ -44,8 +44,23 @@ export function semelhantes(chaves) {
 
 function proximas(a, b) {
   if (a === b) return false;
-  if (a.includes(b) || b.includes(a)) return true;
-  return distancia(a, b) <= 1;
+  if (distancia(a, b) <= 1) return true;
+  return contemPalavras(a, b) || contemPalavras(b, a);
+}
+
+// true quando as palavras do nome curto aparecem inteiras e seguidas dentro do longo
+// (ex.: "deraiz" dentro de "casa bar deraiz floripa"). Evita casar pedaço solto ("lab" em "klabin").
+function contemPalavras(curto, longo) {
+  const c = curto.split(' ').filter(Boolean);
+  const l = longo.split(' ').filter(Boolean);
+  if (c.length >= l.length) return false;
+  if (c.length === 1 && c[0].length < 4) return false; // palavra única muito curta gera ruído
+  for (let i = 0; i + c.length <= l.length; i++) {
+    let bate = true;
+    for (let j = 0; j < c.length; j++) if (l[i + j] !== c[j]) { bate = false; break; }
+    if (bate) return true;
+  }
+  return false;
 }
 
 // Distância de edição com teto 1 (barata): 0, 1, ou 2 para "mais que uma".
